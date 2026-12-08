@@ -3,6 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'shimmer_loading.dart';
 
+WebHtmlElementStrategy _imageStrategy(String url) {
+  final uri = Uri.tryParse(url);
+  final isSignedStorageImage = uri != null &&
+      uri.scheme == 'https' &&
+      uri.host == 'storage.googleapis.com' &&
+      uri.queryParameters.containsKey('X-Goog-Signature');
+  return isSignedStorageImage
+      ? WebHtmlElementStrategy.fallback
+      : WebHtmlElementStrategy.never;
+}
+
 /// Opens a rich, interactive lightbox modal to enlarge images with zoom, pan, and gallery navigation.
 Future<void> showEnlargedImageDialog(
   BuildContext context, {
@@ -284,6 +295,7 @@ class _EnlargedImageLightboxState extends State<_EnlargedImageLightbox> {
                               child: Center(
                                 child: Image.network(
                                   currentUrl,
+                                  webHtmlElementStrategy: _imageStrategy(currentUrl),
                                   fit: BoxFit.contain,
                                   loadingBuilder: (context, child, loadingProgress) {
                                     if (loadingProgress == null) return child;
@@ -389,6 +401,7 @@ class _EnlargedImageLightboxState extends State<_EnlargedImageLightbox> {
                                     borderRadius: BorderRadius.circular(6),
                                     child: Image.network(
                                       widget.images[index],
+                                      webHtmlElementStrategy: _imageStrategy(widget.images[index]),
                                       fit: BoxFit.cover,
                                       errorBuilder: (context, error, stackTrace) => const Icon(
                                         Icons.image_not_supported_outlined,
@@ -509,7 +522,7 @@ class _ImagePreviewState extends State<ImagePreview> {
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
           borderRadius: BorderRadius.circular(widget.borderRadius),
         ),
         child: Center(
@@ -526,6 +539,7 @@ class _ImagePreviewState extends State<ImagePreview> {
       borderRadius: BorderRadius.circular(widget.borderRadius),
       child: Image.network(
         effectiveUrl,
+        webHtmlElementStrategy: _imageStrategy(effectiveUrl),
         width: widget.width,
         height: widget.height,
         fit: widget.fit,
@@ -533,7 +547,7 @@ class _ImagePreviewState extends State<ImagePreview> {
           return Container(
             width: widget.width,
             height: widget.height,
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+            color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
             child: Center(
               child: Icon(
                 Icons.broken_image_outlined,

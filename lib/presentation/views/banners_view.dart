@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../core/utils/app_toast.dart';
+import '../../core/utils/image_upload_helper.dart';
 import '../../logic/banners/banner_bloc.dart';
 import '../../logic/banners/banner_event.dart';
 import '../../logic/banners/banner_state.dart';
@@ -7,9 +9,7 @@ import '../../logic/theme/theme_bloc.dart';
 import '../../logic/theme/theme_state.dart';
 import '../../models/banner_model.dart';
 import '../widgets/image_preview.dart';
-import '../widgets/status_badge.dart';
 import '../widgets/shimmer_loading.dart';
-import '../../core/utils/image_upload_helper.dart';
 
 class BannersView extends StatefulWidget {
   final bool isEmbedded;
@@ -19,11 +19,14 @@ class BannersView extends StatefulWidget {
   State<BannersView> createState() => _BannersViewState();
 }
 
-class _BannersViewState extends State<BannersView> with AutomaticKeepAliveClientMixin {
+class _BannersViewState extends State<BannersView>
+    with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
 
-  int _selectedFilterIndex = 0; // 0: All, 1: Home Carousel, 2: Category, 3: Active Only
+  // 'all', 'home', 'hero', 'strip', 'category', 'popup', 'active'
+  String _selectedFilter = 'all';
+  bool _isGridView = false;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -32,401 +35,96 @@ class _BannersViewState extends State<BannersView> with AutomaticKeepAliveClient
     super.dispose();
   }
 
-  void _showAddEditBannerModal(BuildContext context, {BannerModel? existingBanner, String defaultType = 'home'}) {
-    final titleController = TextEditingController(text: existingBanner?.title ?? '');
-    final subtitleController = TextEditingController(text: existingBanner?.subtitle ?? '');
-    final imageUrlController = TextEditingController(text: existingBanner?.imageUrl ?? '');
-    final linkValueController = TextEditingController(
-        text: existingBanner?.linkValue ?? existingBanner?.categorySlug ?? existingBanner?.targetLink ?? '');
-    final priorityController = TextEditingController(
-        text: existingBanner?.priority != null && existingBanner!.priority > 0
-            ? existingBanner.priority.toString()
-            : (existingBanner == null ? '1' : '0'));
+  static String _formatCustomPlacement(String raw) {
+    final clean = raw.trim().replaceAll('_', ' ').toLowerCase();
+    if (clean.isEmpty) return 'Custom Banner';
+    return clean
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
 
-    String selectedType = existingBanner != null
-        ? (existingBanner.type == BannerType.category ? 'category' : 'home')
-        : defaultType;
-    String selectedLinkType = existingBanner?.linkType ?? 'product';
-    bool isActive = existingBanner?.isActive ?? true;
+  static String _placementLabelForKey(String key) {
+    return switch (key.trim().toUpperCase()) {
+      'HOME' || 'HERO' => 'Home Carousel',
+      'CATEGORY' => 'Category Banner',
+      'EXCLUSIVE' => 'Exclusive Banner',
+      _ => _formatCustomPlacement(key),
+    };
+  }
 
-    showDialog(
+  static String _placementLabel(BannerType type, [String? placementKey]) =>
+      switch (type) {
+        BannerType.home => 'Home Carousel',
+        BannerType.category => 'Category Banner',
+        BannerType.exclusive => 'Exclusive Banner',
+        BannerType.custom => _formatCustomPlacement(placementKey ?? 'Custom'),
+      };
+
+  static Color _placementColor(BannerType type) => switch (type) {
+        BannerType.home => const Color(0xFF16834B),
+        BannerType.category => const Color(0xFF3B82F6),
+        BannerType.exclusive => const Color(0xFF8B5CF6),
+        BannerType.custom => const Color(0xFFD97706),
+      };
+
+  static IconData _placementIcon(BannerType type) => switch (type) {
+        BannerType.home => Icons.phone_android_rounded,
+        BannerType.category => Icons.category_outlined,
+        BannerType.exclusive => Icons.auto_awesome_rounded,
+        BannerType.custom => Icons.layers_outlined,
+      };
+
+  void _openBannerStudio(
+    BuildContext context, {
+    BannerModel? existingBanner,
+    BannerType defaultType = BannerType.home,
+  }) {
+    final bannerBloc = context.read<BannerBloc>();
+    final homeBannerCount = bannerBloc.state.banners
+        .where((b) => b.type == BannerType.home).length;
+    final existingPlacements = bannerBloc.state.banners
+        .map((b) => b.resolvedPlacement)
+        .where((p) => p.isNotEmpty)
+        .toSet()
+        .toList();
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final primaryColor = Theme.of(ctx).colorScheme.primary;
-          final currentImageUrl = imageUrlController.text.trim();
-
-          return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-            actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-            title: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    existingBanner == null ? Icons.add_photo_alternate_rounded : Icons.edit_note_rounded,
-                    color: primaryColor,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        existingBanner == null ? 'Add New Promotional Banner' : 'Edit Banner Details',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        selectedType == 'home'
-                            ? 'Will appear in Mobile App Home Top Carousel'
-                            : 'Will appear as a Category / Promo Banner',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            content: SizedBox(
-              width: 540,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Live Banner Preview Box
-                    Container(
-                      height: 140,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                          width: 1,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: currentImageUrl.isNotEmpty
-                          ? Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                ImagePreview(
-                                  url: currentImageUrl,
-                                  width: double.infinity,
-                                  height: double.infinity,
-                                  fit: BoxFit.cover,
-                                ),
-                                Positioned(
-                                  top: 8,
-                                  right: 8,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.65),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.visibility_rounded, size: 12, color: Colors.white),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          'Live Preview',
-                                          style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.image_outlined,
-                                      size: 36, color: isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8)),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Paste an image URL below to preview banner',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Banner Title
-                    TextField(
-                      controller: titleController,
-                      style: const TextStyle(fontSize: 13.5),
-                      decoration: InputDecoration(
-                        labelText: 'Banner Title *',
-                        hintText: 'e.g. Fertap Gold / Special Monsoon Offer',
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Subtitle / Tagline
-                    TextField(
-                      controller: subtitleController,
-                      style: const TextStyle(fontSize: 13.5),
-                      decoration: InputDecoration(
-                        labelText: 'Subtitle / Tagline (Optional)',
-                        hintText: 'e.g. 100% genuine farm protection products',
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Image URL
-                    TextField(
-                      controller: imageUrlController,
-                      style: const TextStyle(fontSize: 13.5),
-                      onChanged: (_) => setModalState(() {}),
-                      decoration: InputDecoration(
-                        labelText: 'Banner Image URL *',
-                        hintText: 'https://storage.googleapis.com/...',
-                        prefixIcon: const Icon(Icons.link_rounded, size: 18),
-                        suffixIcon: IconButton(
-                          tooltip: 'Upload Image to Google Bucket',
-                          icon: const Icon(Icons.cloud_upload_outlined, color: Colors.blue),
-                          onPressed: () async {
-                            final uploadedUrl = await ImageUploadHelper.pickAndUploadImage(
-                              context: ctx,
-                              folder: 'banners',
-                            );
-                            if (uploadedUrl != null && ctx.mounted) {
-                              setModalState(() {
-                                imageUrlController.text = uploadedUrl;
-                              });
-                            }
-                          },
-                        ),
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Placement & Link Type
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            initialValue: selectedType,
-                            decoration: InputDecoration(
-                              labelText: 'Placement',
-                              isDense: true,
-                              filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                            items: const [
-                              DropdownMenuItem(value: 'home', child: Text('Home Top Carousel', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'category', child: Text('Category Banner', overflow: TextOverflow.ellipsis)),
-                            ],
-                            onChanged: (val) {
-                              if (val != null) setModalState(() => selectedType = val);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            initialValue: selectedLinkType,
-                            decoration: InputDecoration(
-                              labelText: 'Target Action',
-                              isDense: true,
-                              filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                            items: const [
-                              DropdownMenuItem(value: 'product', child: Text('Open Product', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'category', child: Text('Open Category', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'collection', child: Text('Open Collection', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'url', child: Text('External Link', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'none', child: Text('No Action', overflow: TextOverflow.ellipsis)),
-                            ],
-                            onChanged: (val) {
-                              if (val != null) setModalState(() => selectedLinkType = val);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Link Target & Priority Order
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: linkValueController,
-                            style: const TextStyle(fontSize: 13.5),
-                            decoration: InputDecoration(
-                              labelText: selectedLinkType == 'product'
-                                  ? 'Product ID (e.g. 8063121522841)'
-                                  : (selectedLinkType == 'category' ? 'Category Name/Slug' : 'Target Value / Link'),
-                              hintText: selectedLinkType == 'product' ? '8063121522841' : 'Insecticides',
-                              isDense: true,
-                              filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: priorityController,
-                            keyboardType: TextInputType.number,
-                            style: const TextStyle(fontSize: 13.5),
-                            decoration: InputDecoration(
-                              labelText: 'Slide Order',
-                              hintText: '1, 2, 3...',
-                              helperText: '1 = First slide',
-                              isDense: true,
-                              filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Active Switch
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Banner Active Status',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                              ),
-                              Text(
-                                isActive ? 'Visible to all customers in app' : 'Hidden from customers',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Switch(
-                            value: isActive,
-                            onChanged: (val) => setModalState(() => isActive = val),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                onPressed: () {
-                  final title = titleController.text.trim();
-                  final imageUrl = imageUrlController.text.trim();
-                  if (title.isEmpty || imageUrl.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Please provide both Title and Image URL.')),
-                    );
-                    return;
-                  }
-
-                  final bannerData = {
-                    'title': title,
-                    'subtitle': subtitleController.text.trim(),
-                    'imageUrl': imageUrl,
-                    'type': selectedType,
-                    'linkType': selectedLinkType,
-                    'linkValue': linkValueController.text.trim(),
-                    'categorySlug': selectedLinkType == 'category' ? linkValueController.text.trim() : null,
-                    'order': int.tryParse(priorityController.text) ?? 1,
-                    'isActive': isActive,
-                  };
-
-                  if (existingBanner == null) {
-                    context.read<BannerBloc>().add(AddBannerEvent(bannerData));
-                  } else {
-                    context.read<BannerBloc>().add(UpdateBannerEvent(existingBanner.id, bannerData));
-                  }
-                  Navigator.of(dialogCtx).pop();
-                },
-                label: Text(existingBanner == null ? 'Create Banner' : 'Save Changes'),
-              ),
-            ],
-          );
+      builder: (_) => _BannerStudioDialog(
+        existingBanner: existingBanner,
+        defaultType: defaultType,
+        homeBannerCount: homeBannerCount,
+        existingPlacements: existingPlacements,
+        onSave: (bannerData) {
+          if (existingBanner == null) {
+            bannerBloc.add(AddBannerEvent(bannerData));
+          } else {
+            bannerBloc.add(UpdateBannerEvent(existingBanner.id, bannerData));
+          }
         },
       ),
     );
   }
 
   void _confirmDeleteBanner(BuildContext context, BannerModel banner) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Banner?'),
-        content: Text('Are you sure you want to delete "${banner.title}"? This banner will no longer appear on the app.'),
+        content: Text(
+          'Are you sure you want to delete "${banner.title}"? This banner will no longer appear on the app.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+            ),
             onPressed: () {
               context.read<BannerBloc>().add(DeleteBannerEvent(banner.id));
               Navigator.of(ctx).pop();
@@ -438,489 +136,149 @@ class _BannersViewState extends State<BannersView> with AutomaticKeepAliveClient
     );
   }
 
+  void _changePlacement(
+      BuildContext context, BannerModel banner, BannerType t) {
+    if (t == banner.type) return;
+    context
+        .read<BannerBloc>()
+        .add(UpdateBannerEvent(banner.id, {'type': t.name.toUpperCase()}));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Banner moved to ${_placementLabel(t)}'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, themeState) {
-        final primaryColor = themeState.currentPalette.primary;
-
-        return BlocBuilder<BannerBloc, BannerState>(
+        return BlocConsumer<BannerBloc, BannerState>(
+          listenWhen: (prev, curr) =>
+              curr.status == BannerStateStatus.failure &&
+              curr.errorMessage != null &&
+              curr.errorMessage != prev.errorMessage,
+          listener: (context, state) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.errorMessage!),
+                backgroundColor: Theme.of(context).colorScheme.error,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          },
           builder: (context, bannerState) {
             final allBanners = bannerState.banners;
-            final homeBanners = allBanners.where((b) => b.type == BannerType.home || b.type == BannerType.hero).toList();
-            final activeBanners = allBanners.where((b) => b.isActive).toList();
+            final activeCount = allBanners.where((b) => b.isActive).length;
+            final query = _searchController.text.trim().toLowerCase();
 
-            // Filter banners based on selection and search
-            List<BannerModel> displayedBanners;
-            switch (_selectedFilterIndex) {
-              case 1:
-                displayedBanners = homeBanners;
-                break;
-              case 2:
-                displayedBanners = activeBanners;
-                break;
-              default:
-                displayedBanners = allBanners;
-            }
+            final displayed = allBanners.where((b) {
+              final matchesFilter = switch (_selectedFilter) {
+                'home' => b.type == BannerType.home,
+                'category' => b.type == BannerType.category,
+                'exclusive' => b.type == BannerType.exclusive,
+                'active' => b.isActive,
+                _ => true,
+              };
+              if (!matchesFilter) return false;
+              if (query.isEmpty) return true;
+              return b.title.toLowerCase().contains(query) ||
+                  (b.subtitle?.toLowerCase().contains(query) ?? false) ||
+                  (b.linkValue?.toLowerCase().contains(query) ?? false) ||
+                  (b.categorySlug?.toLowerCase().contains(query) ?? false);
+            }).toList();
 
-            final searchQuery = _searchController.text.trim().toLowerCase();
-            if (searchQuery.isNotEmpty) {
-              displayedBanners = displayedBanners.where((b) {
-                return b.title.toLowerCase().contains(searchQuery) ||
-                    (b.subtitle?.toLowerCase().contains(searchQuery) ?? false) ||
-                    (b.linkValue?.toLowerCase().contains(searchQuery) ?? false);
-              }).toList();
-            }
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final isMobile = width < 700;
+                final showGrid = _isGridView || isMobile;
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.all(widget.isEmbedded ? 14 : 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 0. Harmony Purpose Banner
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFD97706).withValues(alpha: isDark ? 0.12 : 0.06),
-                      borderRadius: BorderRadius.circular(themeState.borderRadius),
-                      border: Border.all(
-                        color: const Color(0xFFD97706).withValues(alpha: 0.25),
-                        width: 1,
+                return SingleChildScrollView(
+                  padding: EdgeInsets.all(
+                      widget.isEmbedded ? (isMobile ? 12 : 16) : 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildBannerHeader(
+                        context: context,
+                        isMobile: isMobile,
+                        isDark: isDark,
+                        totalCount: allBanners.length,
+                        activeCount: activeCount,
                       ),
-                    ),
-                    child: Row(
-                      children: [
+                      const SizedBox(height: 14),
+                      if (bannerState.status == BannerStateStatus.failure)
                         Container(
-                          padding: const EdgeInsets.all(6),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD97706).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
+                            color:
+                                const Color(0xFFEF4444).withValues(alpha: .1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFFEF4444)
+                                  .withValues(alpha: .35),
+                            ),
                           ),
-                          child: const Icon(Icons.view_carousel_rounded, size: 18, color: Color(0xFFD97706)),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
                             children: [
-                              const Text(
-                                'Top Hero Carousel & Promotional Banners',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
-                              ),
-                              Text(
-                                'Powers the top sliding hero banners on mobile app home screen (Recommended: 1080x514 px, 2.1:1 ratio).',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                              Expanded(
+                                child: Text(
+                                  bannerState.errorMessage ??
+                                      'Could not load banners.',
+                                  style:
+                                      const TextStyle(color: Color(0xFFEF4444)),
                                 ),
+                              ),
+                              TextButton(
+                                onPressed: () => context
+                                    .read<BannerBloc>()
+                                    .add(const LoadBanners()),
+                                child: const Text('Retry'),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        ElevatedButton.icon(
-                          onPressed: () => _showAddEditBannerModal(context, defaultType: 'home'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFD97706),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            elevation: 0,
-                          ),
-                          icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
-                          label: const Text('Add Home Banner', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      _buildFilterToolbar(
+                        context: context,
+                        isMobile: isMobile,
+                        isDark: isDark,
+                        scheme: scheme,
+                        allBanners: allBanners,
+                        activeCount: activeCount,
+                      ),
+                      const SizedBox(height: 14),
+                      if (bannerState.isLoading)
+                        _buildLoadingSkeleton(isDark, themeState.borderRadius)
+                      else if (displayed.isEmpty)
+                        _buildEmptyState(context, scheme, allBanners.isEmpty)
+                      else if (showGrid)
+                        _buildGridView(
+                          context: context,
+                          banners: displayed,
+                          width: width,
+                          isDark: isDark,
+                          scheme: scheme,
+                        )
+                      else
+                        _buildListView(
+                          context: context,
+                          banners: displayed,
+                          isDark: isDark,
+                          scheme: scheme,
                         ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // ── Metrics Row ──────────────────────────────────────────
-                  Row(
-                    children: [
-                      _buildMetricCard(
-                        title: 'Total Banners',
-                        count: '${allBanners.length}',
-                        icon: Icons.view_carousel_outlined,
-                        color: primaryColor,
-                        isDark: isDark,
-                      ),
-                      const SizedBox(width: 12),
-                      _buildMetricCard(
-                        title: 'Home Carousel (App)',
-                        count: '${homeBanners.where((b) => b.isActive).length} Active',
-                        subtitle: '${homeBanners.length} total slides',
-                        icon: Icons.phone_android_rounded,
-                        color: const Color(0xFF10B981),
-                        isDark: isDark,
-                      ),
-                      const SizedBox(width: 12),
-                      _buildMetricCard(
-                        title: 'Active Banners',
-                        count: '${activeBanners.length}',
-                        subtitle: 'Currently live in store',
-                        icon: Icons.check_circle_outline_rounded,
-                        color: const Color(0xFF3B82F6),
-                        isDark: isDark,
-                      ),
                     ],
                   ),
-
-                  const SizedBox(height: 18),
-
-                  // ── Filter Chips & Search Bar ────────────────────────────────────
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isDark ? themeState.currentPalette.surfaceDark : themeState.currentPalette.surfaceLight,
-                      borderRadius: BorderRadius.circular(themeState.borderRadius),
-                      border: Border.all(
-                        color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        // Filter Pills
-                        _buildFilterPill('All Banners (${allBanners.length})', 0, primaryColor, isDark),
-                        const SizedBox(width: 8),
-                        _buildFilterPill('Home Carousel (${homeBanners.length})', 1, primaryColor, isDark),
-                        const SizedBox(width: 8),
-                        _buildFilterPill('Active Only (${activeBanners.length})', 2, primaryColor, isDark),
-
-                        const Spacer(),
-
-                        // Search Box
-                        SizedBox(
-                          width: 240,
-                          height: 36,
-                          child: TextField(
-                            controller: _searchController,
-                            style: const TextStyle(fontSize: 12.5),
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Search banner...',
-                              isDense: true,
-                              filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              prefixIcon: const Icon(Icons.search_rounded, size: 16),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // ── Banners Grid / List ──────────────────────────────────────────
-                  if (bannerState.isLoading)
-                    Shimmer(
-                      child: Column(
-                        children: List.generate(
-                          3,
-                          (index) => Card(
-                            margin: const EdgeInsets.only(bottom: 14),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(
-                                children: [
-                                  const SkeletonBox(width: 160, height: 90, borderRadius: 8),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: const [
-                                        SkeletonBox(width: 200, height: 16, borderRadius: 4),
-                                        SizedBox(height: 8),
-                                        SkeletonBox(width: 280, height: 12, borderRadius: 3),
-                                        SizedBox(height: 12),
-                                        SkeletonBadge(width: 90, height: 22),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (displayedBanners.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(48),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.photo_library_outlined, size: 48, color: isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8)),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No banners found in this category.',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ElevatedButton.icon(
-                            onPressed: () => _showAddEditBannerModal(context, defaultType: 'home'),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Create Home Banner'),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: displayedBanners.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 14),
-                      itemBuilder: (context, index) {
-                        final banner = displayedBanners[index];
-                        final isHome = banner.type == BannerType.home || banner.type == BannerType.hero;
-
-                        return Card(
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(themeState.borderRadius),
-                            side: BorderSide(
-                              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                              width: 1,
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Thumbnail with ImagePreview click-to-enlarge
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    width: 170,
-                                    height: 95,
-                                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                                    child: ImagePreview(
-                                      url: banner.imageUrl,
-                                      width: 170,
-                                      height: 95,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 18),
-
-                                // Details
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          // Interactive Placement Switcher
-                                          PopupMenuButton<BannerType>(
-                                            tooltip: 'Click to switch placement',
-                                            initialValue: banner.type,
-                                            offset: const Offset(0, 24),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                            onSelected: (BannerType newType) {
-                                              if (newType != banner.type) {
-                                                context.read<BannerBloc>().add(
-                                                  UpdateBannerEvent(banner.id, {'type': newType == BannerType.home ? 'home' : 'category'}),
-                                                );
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text('Banner moved to ${newType == BannerType.home ? "Home Carousel" : "Category Banners"}'),
-                                                    backgroundColor: const Color(0xFF10B981),
-                                                    behavior: SnackBarBehavior.floating,
-                                                    duration: const Duration(seconds: 2),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                            itemBuilder: (context) => [
-                                              const PopupMenuItem(
-                                                value: BannerType.home,
-                                                child: Row(
-                                                  children: [
-                                                    Icon(Icons.phone_android_rounded, size: 16, color: Color(0xFF10B981)),
-                                                    SizedBox(width: 8),
-                                                    Text('Home Carousel', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                                                  ],
-                                                ),
-                                              ),
-                                              const PopupMenuItem(
-                                                value: BannerType.category,
-                                                child: Row(
-                                                  children: [
-                                                    Icon(Icons.category_outlined, size: 16, color: Color(0xFF3B82F6)),
-                                                    SizedBox(width: 8),
-                                                    Text('Category Banner', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: isHome
-                                                    ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                                                    : const Color(0xFF3B82F6).withValues(alpha: 0.12),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    isHome ? Icons.phone_android_rounded : Icons.category_outlined,
-                                                    size: 12,
-                                                    color: isHome ? const Color(0xFF10B981) : const Color(0xFF3B82F6),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  Text(
-                                                    isHome ? 'HOME CAROUSEL' : 'CATEGORY BANNER',
-                                                    style: TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight: FontWeight.w700,
-                                                      color: isHome ? const Color(0xFF10B981) : const Color(0xFF3B82F6),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 2),
-                                                  Icon(
-                                                    Icons.arrow_drop_down,
-                                                    size: 14,
-                                                    color: isHome ? const Color(0xFF10B981) : const Color(0xFF3B82F6),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-
-                                          // Slide Order badge
-                                          if (banner.priority > 0)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                                                borderRadius: BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                                                  width: 0.8,
-                                                ),
-                                              ),
-                                              child: Text(
-                                                'Slide #${banner.priority}',
-                                                style: TextStyle(
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                                                ),
-                                              ),
-                                            ),
-                                          const SizedBox(width: 8),
-
-                                          // Active Badge
-                                          banner.isActive
-                                              ? StatusBadge.success('Live')
-                                              : StatusBadge.neutral('Inactive'),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-
-                                      // Title
-                                      Text(
-                                        banner.title,
-                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                      ),
-
-                                      // Subtitle
-                                      if (banner.subtitle != null && banner.subtitle!.isNotEmpty) ...[
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          banner.subtitle!,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                          ),
-                                        ),
-                                      ],
-                                      const SizedBox(height: 8),
-
-                                      // Target Link
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.touch_app_rounded,
-                                            size: 13,
-                                            color: primaryColor,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Text(
-                                            'Action: ${banner.linkType ?? 'Link'} → ${banner.linkValue ?? banner.categorySlug ?? banner.targetLink ?? 'None'}',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: primaryColor,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                // Actions
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined, size: 18),
-                                      tooltip: 'Edit Banner',
-                                      onPressed: () => _showAddEditBannerModal(context, existingBanner: banner),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFEF4444)),
-                                      tooltip: 'Delete Banner',
-                                      onPressed: () => _confirmDeleteBanner(context, banner),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Switch(
-                                      value: banner.isActive,
-                                      activeTrackColor: primaryColor.withValues(alpha: 0.5),
-                                      activeThumbColor: primaryColor,
-                                      onChanged: (val) {
-                                        context.read<BannerBloc>().add(ToggleBannerStatusEvent(banner.id));
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                ],
-              ),
+                );
+              },
             );
           },
         );
@@ -928,62 +286,1285 @@ class _BannersViewState extends State<BannersView> with AutomaticKeepAliveClient
     );
   }
 
-  Widget _buildMetricCard({
-    required String title,
-    required String count,
-    String? subtitle,
-    required IconData icon,
-    required Color color,
+  Widget _buildBannerHeader({
+    required BuildContext context,
+    required bool isMobile,
     required bool isDark,
+    required int totalCount,
+    required int activeCount,
   }) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-            width: 1,
+    final scheme = Theme.of(context).colorScheme;
+    const accent = Color(0xFFD97706);
+
+    final titleBlock = Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: isDark ? .22 : .12),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: accent.withValues(alpha: .3)),
           ),
+          child:
+              const Icon(Icons.view_carousel_rounded, size: 20, color: accent),
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(child: Icon(icon, color: color, size: 20)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    title,
+                    'Banner Management',
                     style: TextStyle(
-                      fontSize: 11.5,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
+                      fontSize: isMobile ? 16 : 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: scheme.onSurface,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    count,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  _CountBadge(
+                    icon: Icons.photo_library_outlined,
+                    label: '$totalCount Total',
+                    color: const Color(0xFF3B82F6),
                   ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                  _CountBadge(
+                    icon: Icons.check_circle_outline_rounded,
+                    label: '$activeCount Active',
+                    color: const Color(0xFF16834B),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Configure home carousel, category banners & mobile app preview',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (!isMobile)
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: scheme.onSurface.withValues(alpha: isDark ? .06 : .05),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Theme.of(context).dividerColor.withValues(alpha: .16),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ViewToggleBtn(
+                  icon: Icons.view_list_rounded,
+                  tooltip: 'List view',
+                  selected: !_isGridView,
+                  onTap: () => setState(() => _isGridView = false),
+                ),
+                const SizedBox(width: 2),
+                _ViewToggleBtn(
+                  icon: Icons.grid_view_rounded,
+                  tooltip: 'Grid view',
+                  selected: _isGridView,
+                  onTap: () => setState(() => _isGridView = true),
+                ),
+              ],
+            ),
+          ),
+        FilledButton.icon(
+          onPressed: () => _openBannerStudio(context),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF16834B),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text(
+            'Upload Banner',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              accent.withValues(alpha: isDark ? .14 : .07),
+              scheme.surface,
+            ),
+            scheme.surface,
+          ],
+        ),
+        border: Border.all(color: accent.withValues(alpha: .24)),
+      ),
+      child: isMobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                titleBlock,
+                const SizedBox(height: 12),
+                actions,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: titleBlock),
+                const SizedBox(width: 14),
+                actions,
+              ],
+            ),
+    );
+  }
+
+  Widget _buildFilterToolbar({
+    required BuildContext context,
+    required bool isMobile,
+    required bool isDark,
+    required ColorScheme scheme,
+    required List<BannerModel> allBanners,
+    required int activeCount,
+  }) {
+    final theme = Theme.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: .22)),
+    );
+    final focusedBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: scheme.primary, width: 1.4),
+    );
+
+    final filters = [
+      ('all', 'All (${allBanners.length})'),
+      (
+        'home',
+        'Home Carousel (${allBanners.where((b) => b.type == BannerType.home).length}/6)'
+      ),
+      (
+        'category',
+        'Category (${allBanners.where((b) => b.type == BannerType.category).length})'
+      ),
+      (
+        'exclusive',
+        'Exclusive (${allBanners.where((b) => b.type == BannerType.exclusive).length})'
+      ),
+      ('active', 'Active ($activeCount)'),
+    ];
+
+    final hasFilters =
+        _searchController.text.trim().isNotEmpty || _selectedFilter != 'all';
+
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 10 : 12),
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: isDark ? .04 : .025),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .16)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: isMobile ? double.infinity : 270,
+                child: TextField(
+                  controller: _searchController,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurface,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Search banners...',
+                    hintStyle: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant.withValues(alpha: .8),
+                    ),
+                    isDense: true,
+                    filled: true,
+                    fillColor: scheme.surface,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 11),
+                    prefixIcon: Icon(Icons.search_rounded,
+                        size: 17, color: scheme.onSurfaceVariant),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 38, minHeight: 38),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            onPressed: () =>
+                                setState(() => _searchController.clear()),
+                          ),
+                    border: border,
+                    enabledBorder: border,
+                    focusedBorder: focusedBorder,
+                  ),
+                ),
+              ),
+              ...filters.map((entry) {
+                final (key, label) = entry;
+                final selected = _selectedFilter == key;
+                return InkWell(
+                  onTap: () => setState(() => _selectedFilter = key),
+                  borderRadius: BorderRadius.circular(20),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color:
+                          selected ? const Color(0xFF16834B) : scheme.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: selected
+                            ? const Color(0xFF16834B)
+                            : theme.dividerColor.withValues(alpha: .22),
                       ),
                     ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w600,
+                        color:
+                            selected ? Colors.white : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              if (hasFilters)
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    _searchController.clear();
+                    _selectedFilter = 'all';
+                  }),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                  label: const Text('Reset'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListView({
+    required BuildContext context,
+    required List<BannerModel> banners,
+    required bool isDark,
+    required ColorScheme scheme,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      children: banners.map((banner) {
+        final pColor = _placementColor(banner.type);
+        final linkText = _formatLinkTarget(banner);
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border:
+                Border.all(color: theme.dividerColor.withValues(alpha: .18)),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 128,
+                  height: 68,
+                  color: scheme.onSurface.withValues(alpha: isDark ? .06 : .04),
+                  child: ImagePreview(
+                    url: banner.imageUrl,
+                    width: 128,
+                    height: 68,
+                    fit: BoxFit.cover,
+                    borderRadius: 0,
+                    enableEnlarge: true,
+                    title: banner.title,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      banner.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700),
+                    ),
+                    if (banner.subtitle != null &&
+                        banner.subtitle!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        banner.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12, color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.link_rounded,
+                            size: 13, color: scheme.onSurfaceVariant),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            linkText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              _PlacementMenuBadge(
+                banner: banner,
+                color: pColor,
+                label: _placementLabel(banner.type, banner.resolvedPlacement),
+                icon: _placementIcon(banner.type),
+                onSelected: (t) => _changePlacement(context, banner, t),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: scheme.onSurface.withValues(alpha: .06),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'P: ${banner.priority}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Switch(
+                value: banner.isActive,
+                onChanged: (_) => context
+                    .read<BannerBloc>()
+                    .add(ToggleBannerStatusEvent(banner.id)),
+              ),
+              IconButton(
+                tooltip: 'Edit Banner',
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                onPressed: () =>
+                    _openBannerStudio(context, existingBanner: banner),
+              ),
+              IconButton(
+                tooltip: 'Delete Banner',
+                icon: const Icon(Icons.delete_outline,
+                    size: 18, color: Color(0xFFEF4444)),
+                onPressed: () => _confirmDeleteBanner(context, banner),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildGridView({
+    required BuildContext context,
+    required List<BannerModel> banners,
+    required double width,
+    required bool isDark,
+    required ColorScheme scheme,
+  }) {
+    final theme = Theme.of(context);
+    const gap = 14.0;
+    final columns = width >= 1100
+        ? 3
+        : width >= 660
+            ? 2
+            : 1;
+
+    final rows = <Widget>[];
+    for (var i = 0; i < banners.length; i += columns) {
+      final slice = banners.skip(i).take(columns).toList();
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: gap));
+      rows.add(IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: List.generate(columns, (j) {
+            if (j >= slice.length) {
+              return const Expanded(child: SizedBox.shrink());
+            }
+            final banner = slice[j];
+            final pColor = _placementColor(banner.type);
+            final linkText = _formatLinkTarget(banner);
+
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(left: j == 0 ? 0 : gap),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: theme.dividerColor.withValues(alpha: .18)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        height: 134,
+                        color: scheme.onSurface
+                            .withValues(alpha: isDark ? .06 : .04),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ImagePreview(
+                              url: banner.imageUrl,
+                              width: double.infinity,
+                              height: 134,
+                              fit: BoxFit.cover,
+                              borderRadius: 0,
+                              enableEnlarge: true,
+                              title: banner.title,
+                            ),
+                            Positioned(
+                              top: 8,
+                              left: 8,
+                              child: _PlacementMenuBadge(
+                                banner: banner,
+                                color: pColor,
+                                label: _placementLabel(
+                                    banner.type, banner.resolvedPlacement),
+                                icon: _placementIcon(banner.type),
+                                filled: true,
+                                onSelected: (t) =>
+                                    _changePlacement(context, banner, t),
+                              ),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: .72),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  'P: ${banner.priority}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      banner.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Switch(
+                                    value: banner.isActive,
+                                    onChanged: (_) => context
+                                        .read<BannerBloc>()
+                                        .add(
+                                            ToggleBannerStatusEvent(banner.id)),
+                                  ),
+                                ],
+                              ),
+                              if (banner.subtitle != null &&
+                                  banner.subtitle!.trim().isNotEmpty) ...[
+                                Text(
+                                  banner.subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                              ],
+                              const Spacer(),
+                              Row(
+                                children: [
+                                  Icon(Icons.link_rounded,
+                                      size: 13, color: scheme.onSurfaceVariant),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      linkText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Divider(
+                        height: 1,
+                        color: theme.dividerColor.withValues(alpha: .14),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => _openBannerStudio(
+                                context,
+                                existingBanner: banner,
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 15),
+                              label: const Text('Edit',
+                                  style: TextStyle(fontSize: 12)),
+                            ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _confirmDeleteBanner(context, banner),
+                              icon: const Icon(Icons.delete_outline,
+                                  size: 15, color: Color(0xFFEF4444)),
+                              label: const Text(
+                                'Delete',
+                                style: TextStyle(
+                                    fontSize: 12, color: Color(0xFFEF4444)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+
+  String _formatLinkTarget(BannerModel banner) {
+    final target = banner.linkValue ?? banner.categorySlug ?? banner.targetLink;
+    if (target == null || target.trim().isEmpty) return 'No Redirect';
+    final kind = (banner.linkType ?? 'LINK').toUpperCase();
+    return '$kind: $target';
+  }
+
+  Widget _buildLoadingSkeleton(bool isDark, double borderRadius) {
+    return Shimmer(
+      child: Column(
+        children: List.generate(
+          3,
+          (_) => Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const SkeletonBox(width: 128, height: 68, borderRadius: 8),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        SkeletonBox(width: 180, height: 15, borderRadius: 4),
+                        SizedBox(height: 8),
+                        SkeletonBox(width: 240, height: 12, borderRadius: 3),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(
+      BuildContext context, ColorScheme scheme, bool trulyEmpty) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Theme.of(context).dividerColor.withValues(alpha: .16),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.photo_library_outlined,
+              size: 44, color: scheme.onSurfaceVariant.withValues(alpha: .55)),
+          const SizedBox(height: 10),
+          Text(
+            trulyEmpty ? 'No banners yet' : 'No banners match your filters',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => _openBannerStudio(context),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Upload Banner'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountBadge extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  const _CountBadge(
+      {required this.icon, required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? Color.lerp(color, Colors.white, .35)! : color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? .18 : .1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: .28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ViewToggleBtn extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ViewToggleBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: selected
+                ? scheme.primary.withValues(alpha: .16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlacementMenuBadge extends StatelessWidget {
+  final BannerModel banner;
+  final Color color;
+  final String label;
+  final IconData icon;
+  final bool filled;
+  final ValueChanged<BannerType> onSelected;
+
+  const _PlacementMenuBadge({
+    required this.banner,
+    required this.color,
+    required this.label,
+    required this.icon,
+    this.filled = false,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = filled
+        ? Colors.white
+        : (isDark ? Color.lerp(color, Colors.white, .35)! : color);
+    final bg = filled
+        ? color.withValues(alpha: .92)
+        : color.withValues(alpha: isDark ? .18 : .1);
+
+    return PopupMenuButton<BannerType>(
+      tooltip: 'Change placement',
+      initialValue: banner.type,
+      onSelected: onSelected,
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: BannerType.home, child: Text('Home Carousel')),
+        PopupMenuItem(
+            value: BannerType.category, child: Text('Category Banner')),
+        PopupMenuItem(
+            value: BannerType.exclusive, child: Text('Exclusive Banner')),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(8),
+          border:
+              filled ? null : Border.all(color: color.withValues(alpha: .3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12.5, color: fg),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.arrow_drop_down_rounded, size: 15, color: fg),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BannerStudioDialog extends StatefulWidget {
+  final BannerModel? existingBanner;
+  final BannerType defaultType;
+  final int homeBannerCount;
+  final List<String> existingPlacements;
+  final ValueChanged<Map<String, dynamic>> onSave;
+
+  const _BannerStudioDialog({
+    this.existingBanner,
+    required this.defaultType,
+    required this.homeBannerCount,
+    this.existingPlacements = const [],
+    required this.onSave,
+  });
+
+  @override
+  State<_BannerStudioDialog> createState() => _BannerStudioDialogState();
+}
+
+class _BannerStudioDialogState extends State<_BannerStudioDialog> {
+  static const String _newPlacementSentinel = '__NEW__';
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _imageUrlCtrl;
+  String _pairedImageUrl = '';
+  String _mediumImageUrl = '';
+  bool _uploadingImage = false;
+  late final TextEditingController _linkValueCtrl;
+  late final TextEditingController _priorityCtrl;
+
+  late BannerType _type;
+  late String _placementKey;
+  late List<String> _availablePlacements;
+  late String _linkType;
+  late bool _isActive;
+  int _tabIndex = 0; // 0 = Configuration, 1 = Live Mobile App Preview
+
+  @override
+  void initState() {
+    super.initState();
+    final b = widget.existingBanner;
+    _titleCtrl = TextEditingController(text: b?.title ?? '');
+    _imageUrlCtrl = TextEditingController(text: b?.imageUrl ?? '');
+    _pairedImageUrl = _imageUrlCtrl.text;
+    _mediumImageUrl = b?.imageUrlMedium ?? '';
+    _linkValueCtrl = TextEditingController(
+      text: b?.linkValue ?? b?.categorySlug ?? b?.targetLink ?? '',
+    );
+    _priorityCtrl = TextEditingController(
+      text: b != null ? '${b.priority}' : '0',
+    );
+    _type = b?.type ?? widget.defaultType;
+    _placementKey =
+        (b?.resolvedPlacement ?? widget.defaultType.name).toUpperCase();
+    if (_placementKey == 'CUSTOM') _placementKey = 'HOME';
+    final set = <String>{
+      'HOME',
+      'CATEGORY',
+      'EXCLUSIVE',
+      ...widget.existingPlacements,
+      _placementKey
+    };
+    _availablePlacements = set.where((p) => p.isNotEmpty).toList();
+    final rawLinkType = (b?.linkType ?? '').trim().toLowerCase();
+    const allowedLinkTypes = {
+      'none',
+      'product',
+      'category',
+      'collection',
+      'url'
+    };
+    _linkType = allowedLinkTypes.contains(rawLinkType) ? rawLinkType : 'none';
+    _isActive = b?.isActive ?? true;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _imageUrlCtrl.dispose();
+    _linkValueCtrl.dispose();
+    _priorityCtrl.dispose();
+    super.dispose();
+  }
+
+  String get _ratioSpec => switch (_type) {
+        BannerType.home => 'Ratio: 2.1 : 1 · 1080 × 514 px',
+        BannerType.category => 'Ratio: 16 : 9 · 800 × 450 px',
+        BannerType.exclusive => 'Ratio: 2.35 : 1 · 1200 × 510 px',
+        BannerType.custom => 'Custom placement · $_placementKey',
+      };
+
+  String get _gcsFolderHint {
+    return switch (_placementKey) {
+      'HOME' || 'HERO' => 'home carousel_banner/',
+      'CATEGORY' => 'category_banner/',
+      'EXCLUSIVE' => 'exclusive_banners/',
+      _ => '${_placementKey.toLowerCase()}_banners/',
+    };
+  }
+
+  Future<void> _pickAndUpload() async {
+    if (_uploadingImage) return;
+    final isHome = _placementKey == 'HOME' || _placementKey == 'HERO';
+    final editingHome = widget.existingBanner?.type == BannerType.home;
+    if (isHome && widget.homeBannerCount >= 6 && !editingHome) {
+      AppToast.show(context, message: 'Home Carousel is full (6 of 6). Remove a Home banner before uploading another.', isError: true);
+      return;
+    }
+    final image = await ImageUploadHelper.pickAndUploadBannerImage(
+      context: context,
+      placement: _placementKey,
+      onLoadingStateChanged: (busy) => setState(() => _uploadingImage = busy),
+    );
+    if (image != null && mounted) {
+      setState(() {
+        _imageUrlCtrl.text = image.imageUrl;
+        _pairedImageUrl = image.imageUrl;
+        _mediumImageUrl = image.imageUrlMedium;
+      });
+    }
+  }
+
+  Future<void> _promptNewPlacement() async {
+    final ctrl = TextEditingController();
+    final created = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New Banner Placement'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter a section placement name (e.g. Festival Offers). A dedicated folder will be auto-created in krishi-bhandar-banners-promotions-media-us.',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Placement Name *',
+                hintText: 'e.g. Festival Offers',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final normalized = ctrl.text
+                  .trim()
+                  .toUpperCase()
+                  .replaceAll(RegExp(r'[\s-]+'), '_')
+                  .replaceAll(RegExp(r'[^A-Z0-9_]'), '');
+              if (normalized.length < 2 || normalized.length > 40) {
+                AppToast.show(
+                  ctx,
+                  message:
+                      'Placement name must be 2–40 letters, digits, or underscores.',
+                  isError: true,
+                );
+                return;
+              }
+              Navigator.of(ctx).pop(normalized);
+            },
+            child: const Text('Create Placement'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (created == null || !mounted) return;
+    setState(() {
+      if (!_availablePlacements.contains(created)) {
+        _availablePlacements = [..._availablePlacements, created];
+      }
+      _placementKey = created;
+      _type = switch (created) {
+        'HOME' || 'HERO' => BannerType.home,
+        'CATEGORY' => BannerType.category,
+        'EXCLUSIVE' => BannerType.exclusive,
+        _ => BannerType.custom,
+      };
+    });
+  }
+
+  void _submit() {
+    if (_uploadingImage) return;
+    final editingHomeBanner = widget.existingBanner?.type == BannerType.home;
+    if ((_placementKey == 'HOME' || _placementKey == 'HERO') &&
+        widget.homeBannerCount >= 6 && !editingHomeBanner) {
+      AppToast.show(context, message: 'Home Carousel is full (6 of 6). Remove a Home banner before adding another.', isError: true);
+      return;
+    }
+    final title = _titleCtrl.text.trim();
+    final imageUrl = _imageUrlCtrl.text.trim();
+    if (title.isEmpty || imageUrl.isEmpty) {
+      AppToast.show(
+        context,
+        message: 'Please provide both Banner Title and Image URL.',
+        isError: true,
+      );
+      return;
+    }
+
+    final linkVal = _linkType == 'none' ? '' : _linkValueCtrl.text.trim();
+    if (_linkType != 'none' && linkVal.isEmpty) {
+      AppToast.show(
+        context,
+        message:
+            'Please provide a target slug or HTTPS URL for this link type.',
+        isError: true,
+      );
+      return;
+    }
+
+    final displayOrder = int.tryParse(_priorityCtrl.text.trim()) ?? 0;
+    widget.onSave({
+      'title': title,
+      'imageUrl': imageUrl,
+      'imageUrlMedium': imageUrl == _pairedImageUrl ? _mediumImageUrl : '',
+      'type': _placementKey,
+      'linkType': _linkType.toUpperCase(),
+      'linkValue': linkVal,
+      'displayOrder': displayOrder < 0 ? 0 : displayOrder,
+      'isActive': _isActive,
+    });
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final isEditing = widget.existingBanner != null;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isMobile = screenWidth < 600;
+
+    return Dialog(
+      backgroundColor: scheme.surface,
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 12 : 24,
+        vertical: 20,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: theme.dividerColor.withValues(alpha: .18)),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 620,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Studio Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF16834B).withValues(alpha: .14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFF16834B).withValues(alpha: .3),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.add_photo_alternate_rounded,
+                      size: 19,
+                      color: Color(0xFF16834B),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              isEditing
+                                  ? 'Edit Banner Studio'
+                                  : 'Upload Banner Studio',
+                              style: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF3B82F6)
+                                    .withValues(alpha: .14),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                isEditing ? 'EDITING' : 'NEW BANNER',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF3B82F6),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          'Configure banner placement, specs & mobile preview',
+                          style: TextStyle(
+                              fontSize: 11.5, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                  ),
+                ],
+              ),
+            ),
+            // 2-Tab Studio Switcher
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                      color: theme.dividerColor.withValues(alpha: .14)),
+                  bottom: BorderSide(
+                      color: theme.dividerColor.withValues(alpha: .14)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _StudioTab(
+                      icon: Icons.tune_rounded,
+                      label: 'Banner Configuration',
+                      selected: _tabIndex == 0,
+                      onTap: () => setState(() => _tabIndex = 0),
+                    ),
+                  ),
+                  Expanded(
+                    child: _StudioTab(
+                      icon: Icons.smartphone_rounded,
+                      label: 'Live Mobile App Preview',
+                      selected: _tabIndex == 1,
+                      onTap: () => setState(() => _tabIndex = 1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Scrollable Body
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: _tabIndex == 0
+                    ? _buildConfigTab(context, scheme, isDark, isMobile)
+                    : _buildMobilePreviewTab(context, scheme),
+              ),
+            ),
+            // Footer
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                      color: theme.dividerColor.withValues(alpha: .14)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (!isMobile)
+                    Expanded(
+                      child: Text(
+                        'Changes publish to live store',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _uploadingImage ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF16834B),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.cloud_done_outlined, size: 17),
+                    label: Text(isEditing ? 'Save Changes' : 'Upload Banner'),
+                  ),
                 ],
               ),
             ),
@@ -993,33 +1574,626 @@ class _BannersViewState extends State<BannersView> with AutomaticKeepAliveClient
     );
   }
 
-  Widget _buildFilterPill(String label, int index, Color primaryColor, bool isDark) {
-    final isSelected = _selectedFilterIndex == index;
-    return InkWell(
-      onTap: () => setState(() => _selectedFilterIndex = index),
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? primaryColor.withValues(alpha: isDark ? 0.2 : 0.1) : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isSelected ? primaryColor : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-            width: 1,
+  Widget _buildConfigTab(
+    BuildContext context,
+    ColorScheme scheme,
+    bool isDark,
+    bool isMobile,
+  ) {
+    final theme = Theme.of(context);
+    final imgUrl = _imageUrlCtrl.text.trim();
+
+    Widget sectionCard({required Widget child}) => Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: scheme.onSurface.withValues(alpha: isDark ? .04 : .025),
+            borderRadius: BorderRadius.circular(14),
+            border:
+                Border.all(color: theme.dividerColor.withValues(alpha: .16)),
+          ),
+          child: child,
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        sectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.image_outlined,
+                      size: 17, color: Color(0xFF16834B)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Banner Artwork *',
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: theme.dividerColor.withValues(alpha: .2),
+                      ),
+                    ),
+                    child: Text(
+                      _ratioSpec,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: _uploadingImage ? null : _pickAndUpload,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  height: 136,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: theme.dividerColor.withValues(alpha: .22),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: imgUrl.isEmpty
+                      ? Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16834B)
+                                    .withValues(alpha: .12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.cloud_upload_outlined,
+                                size: 22,
+                                color: Color(0xFF16834B),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Click to upload banner artwork',
+                              style: TextStyle(
+                                  fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              'Supports PNG, JPG, WebP',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ImagePreview(
+                              url: imgUrl,
+                              width: double.infinity,
+                              height: 136,
+                              fit: BoxFit.cover,
+                              borderRadius: 0,
+                              enableEnlarge: false,
+                            ),
+                            Positioned(
+                              bottom: 8,
+                              left: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: .7),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'Active Artwork',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              bottom: 8,
+                              right: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: .72),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.cloud_upload_outlined,
+                                        size: 13, color: Colors.white),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Replace Image',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _imageUrlCtrl,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(fontSize: 12.5),
+                decoration: InputDecoration(
+                  labelText: 'Image URL',
+                  hintText: 'https://storage.googleapis.com/...',
+                  isDense: true,
+                  filled: true,
+                  fillColor: scheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected
-                ? primaryColor
-                : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)),
+        const SizedBox(height: 12),
+        sectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.dashboard_customize_outlined,
+                      size: 17, color: Color(0xFF16834B)),
+                  SizedBox(width: 8),
+                  Text(
+                    'Placement & Display Settings',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (isMobile) ...[
+                _placementDropdown(scheme),
+                const SizedBox(height: 10),
+                _priorityField(scheme),
+              ] else
+                Row(
+                  children: [
+                    Expanded(flex: 2, child: _placementDropdown(scheme)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _priorityField(scheme)),
+                  ],
+                ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _titleCtrl,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Banner Display Title *',
+                  hintText: 'e.g. Monsoon Crop Protection Sale',
+                  isDense: true,
+                  filled: true,
+                  fillColor: scheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
           ),
+        ),
+        const SizedBox(height: 12),
+        sectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.touch_app_outlined,
+                      size: 17, color: Color(0xFF16834B)),
+                  SizedBox(width: 8),
+                  Text(
+                    'Tap & Navigation Trigger',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _linkType,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Redirect Action',
+                  isDense: true,
+                  filled: true,
+                  fillColor: scheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'none', child: Text('None (Static display only)')),
+                  DropdownMenuItem(
+                      value: 'product', child: Text('Open Product Details')),
+                  DropdownMenuItem(
+                      value: 'category', child: Text('Open Category')),
+                  DropdownMenuItem(
+                      value: 'collection', child: Text('Open Collection')),
+                  DropdownMenuItem(value: 'url', child: Text('External URL')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _linkType = v);
+                },
+              ),
+              if (_linkType != 'none') ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _linkValueCtrl,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: InputDecoration(
+                    labelText: _linkType == 'product'
+                        ? 'Product ID'
+                        : _linkType == 'category'
+                            ? 'Category Slug or Name'
+                            : _linkType == 'collection'
+                                ? 'Collection Slug'
+                                : 'Target URL',
+                    isDense: true,
+                    filled: true,
+                    fillColor: scheme.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        sectionCard(
+          child: SwitchListTile(
+            value: _isActive,
+            onChanged: (v) => setState(() => _isActive = v),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text(
+              'Publish & Activate Banner',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              _isActive
+                  ? 'Visible to customers in the mobile app'
+                  : 'Hidden from customers',
+              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _placementDropdown(ColorScheme scheme) {
+    return DropdownButtonFormField<String>(
+      initialValue: _placementKey,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'Section Placement *',
+        helperText: 'GCS folder: $_gcsFolderHint',
+        helperStyle: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+        isDense: true,
+        filled: true,
+        fillColor: scheme.surface,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      items: [
+        for (final key in _availablePlacements)
+          DropdownMenuItem<String>(
+            value: key,
+            child: Text(_BannersViewState._placementLabelForKey(key)),
+          ),
+        const DropdownMenuItem<String>(
+          value: _newPlacementSentinel,
+          child: Row(
+            children: [
+              Icon(Icons.add_circle_outline_rounded,
+                  size: 16, color: Color(0xFF16834B)),
+              SizedBox(width: 6),
+              Text('New Placement...',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600, color: Color(0xFF16834B))),
+            ],
+          ),
+        ),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        if (v == _newPlacementSentinel) {
+          _promptNewPlacement();
+          return;
+        }
+        setState(() {
+          _placementKey = v;
+          _type = switch (v) {
+            'HOME' || 'HERO' => BannerType.home,
+            'CATEGORY' => BannerType.category,
+            'EXCLUSIVE' => BannerType.exclusive,
+            _ => BannerType.custom,
+          };
+        });
+      },
+    );
+  }
+
+  Widget _priorityField(ColorScheme scheme) {
+    return TextField(
+      controller: _priorityCtrl,
+      keyboardType: TextInputType.number,
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        labelText: 'Priority Order',
+        isDense: true,
+        filled: true,
+        fillColor: scheme.surface,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  Widget _buildMobilePreviewTab(BuildContext context, ColorScheme scheme) {
+    final imgUrl = _imageUrlCtrl.text.trim();
+    final title = _titleCtrl.text.trim().isEmpty
+        ? 'Banner Title'
+        : _titleCtrl.text.trim();
+    final subtitle =
+        '${_BannersViewState._placementLabel(_type, _placementKey)} · Priority ${_priorityCtrl.text.trim().isEmpty ? "0" : _priorityCtrl.text.trim()}';
+
+    return Center(
+      child: Container(
+        width: 260,
+        decoration: BoxDecoration(
+          color: const Color(0xFF0B0F0D),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0xFF222C27), width: 4),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .28),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Phone Status & App Bar
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              color: const Color(0xFF16834B),
+              child: const Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('9:41',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700)),
+                      Row(
+                        children: [
+                          Icon(Icons.signal_cellular_alt_rounded,
+                              size: 12, color: Colors.white),
+                          SizedBox(width: 4),
+                          Icon(Icons.wifi_rounded,
+                              size: 12, color: Colors.white),
+                          SizedBox(width: 4),
+                          Icon(Icons.battery_full_rounded,
+                              size: 12, color: Colors.white),
+                        ],
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(Icons.storefront_rounded,
+                          size: 16, color: Colors.white),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Krishi Bhandar',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.notifications_none_rounded,
+                          size: 16, color: Colors.white),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            // Phone Body
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Live Section Preview',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          _BannersViewState._placementLabel(_type)
+                              .toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF059669),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      height: 118,
+                      width: double.infinity,
+                      color: const Color(0xFFF1F5F9),
+                      child: imgUrl.isEmpty
+                          ? const Center(
+                              child: Icon(Icons.image_outlined,
+                                  size: 32, color: Color(0xFF94A3B8)),
+                            )
+                          : ImagePreview(
+                              url: imgUrl,
+                              width: double.infinity,
+                              height: 118,
+                              fit: BoxFit.cover,
+                              borderRadius: 0,
+                              enableEnlarge: false,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+class _StudioTab extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _StudioTab({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? const Color(0xFF16834B) : Colors.transparent,
+              width: 2.2,
+            ),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color:
+                  selected ? const Color(0xFF16834B) : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: selected
+                      ? const Color(0xFF16834B)
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

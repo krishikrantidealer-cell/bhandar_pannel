@@ -8,6 +8,28 @@ class ProductVariant {
   final int inventoryQuantity;
   final String? sku;
   final String? weight;
+  final double? packSize;
+  final String? packSizeUnit;
+  final int? packQuantity;
+  final double? productWeight;
+  final String? productWeightUnit;
+  final double? length;
+  final double? width;
+  final double? height;
+  final String? dimensionUnit;
+  final double? pricePerBaseUnit;
+  final double? gstPercentage;
+  final int displayOrder;
+  final bool isDefault;
+  final bool isActive;
+  final String? paymentMethod;
+  final bool? isPrepaidAllowed;
+  final bool? isPartialPaymentAllowed;
+  final double? minimumPartialPaymentPercentage;
+  final double? codCharge;
+  final bool freeShipping;
+  final double? shippingChargeOverride;
+  final double? codChargeOverride;
 
   ProductVariant({
     required this.id,
@@ -17,9 +39,33 @@ class ProductVariant {
     this.inventoryQuantity = 0,
     this.sku,
     this.weight,
+    this.packSize,
+    this.packSizeUnit,
+    this.packQuantity,
+    this.productWeight,
+    this.productWeightUnit,
+    this.length,
+    this.width,
+    this.height,
+    this.dimensionUnit,
+    this.pricePerBaseUnit,
+    this.gstPercentage,
+    this.displayOrder = 0,
+    this.isDefault = false,
+    this.isActive = true,
+    this.paymentMethod,
+    this.isPrepaidAllowed,
+    this.isPartialPaymentAllowed,
+    this.minimumPartialPaymentPercentage,
+    this.codCharge,
+    this.freeShipping = false,
+    this.shippingChargeOverride,
+    this.codChargeOverride,
   });
 
-  double get discountPercent => mrp > price && mrp > 0 ? ((mrp - price) / mrp) * 100 : 0.0;
+  double get discountPercent => mrp > price && mrp > 0
+      ? (((mrp - price) / mrp) * 100).floorToDouble().clamp(0.0, 100.0)
+      : 0.0;
 
   factory ProductVariant.fromJson(Map<String, dynamic> json) {
     int parsedStock = 0;
@@ -31,7 +77,7 @@ class ProductVariant {
     }
 
     double parsedPrice = 0.0;
-    final rawPrice = json['price'];
+    final rawPrice = json['displayRate'] ?? json['price'];
     if (rawPrice is num) {
       parsedPrice = rawPrice.toDouble();
     } else if (rawPrice != null) {
@@ -39,7 +85,7 @@ class ProductVariant {
     }
 
     double parsedMrp = parsedPrice;
-    final rawMrp = json['mrp'] ?? json['compareAtPrice'] ?? json['compare_at_price'];
+    final rawMrp = json['printedMrp'] ?? json['mrp'] ?? json['compareAtPrice'] ?? json['compare_at_price'];
     if (rawMrp is num) {
       parsedMrp = rawMrp.toDouble();
     } else if (rawMrp != null) {
@@ -48,32 +94,108 @@ class ProductVariant {
 
     return ProductVariant(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
-      title: (json['title'] ?? json['option'] ?? 'Default').toString(),
+      title: (json['label'] ?? json['title'] ?? json['option'] ?? '').toString(),
       price: parsedPrice,
       mrp: parsedMrp >= parsedPrice ? parsedMrp : parsedPrice,
       inventoryQuantity: parsedStock,
       sku: json['sku']?.toString(),
       weight: json['weight']?.toString(),
+      packSize: _doubleOrNull(json['packSize']),
+      packSizeUnit: json['packSizeUnit']?.toString(),
+      packQuantity: _intOrNull(json['packQuantity']),
+      productWeight: _doubleOrNull(json['productWeight']),
+      productWeightUnit: json['productWeightUnit']?.toString(),
+      length: _doubleOrNull((json['dimensions'] as Map?)?['length']),
+      width: _doubleOrNull((json['dimensions'] as Map?)?['width']),
+      height: _doubleOrNull((json['dimensions'] as Map?)?['height']),
+      dimensionUnit: (json['dimensions'] as Map?)?['unit']?.toString(),
+      pricePerBaseUnit: _doubleOrNull(json['pricePerBaseUnit']),
+      gstPercentage: _doubleOrNull(json['gstPercentage']),
+      displayOrder: _intOrNull(json['displayOrder']) ?? 0,
+      isDefault: json['isDefault'] == true,
+      isActive: json['isActive'] == true,
+      paymentMethod: json['paymentMethod']?.toString(),
+      isPrepaidAllowed: json['isPrepaidAllowed'] as bool?,
+      isPartialPaymentAllowed: json['isPartialPaymentAllowed'] as bool?,
+      minimumPartialPaymentPercentage: _doubleOrNull(json['minimumPartialPaymentPercentage']),
+      codCharge: _doubleOrNull(json['codCharge']),
+      freeShipping: json['freeShipping'] == true,
+      shippingChargeOverride: _doubleOrNull(json['shippingChargeOverride']),
+      codChargeOverride: _doubleOrNull(json['codChargeOverride']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         if (RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(id)) '_id': id,
-        'title': title,
-        'price': price.toStringAsFixed(2),
-        'compareAtPrice': mrp.toStringAsFixed(2),
-        'mrp': mrp,
-        'stock': inventoryQuantity.toString(),
-        'inventoryQuantity': inventoryQuantity,
+        'label': title,
         if (sku != null && sku!.isNotEmpty) 'sku': sku,
-        if (weight != null && weight!.isNotEmpty) 'weight': weight,
+        if (packSize != null) 'packSize': packSize,
+        if (packSizeUnit != null) 'packSizeUnit': packSizeUnit,
+        if (packQuantity != null) 'packQuantity': packQuantity,
+        if (productWeight != null) 'productWeight': productWeight,
+        if (productWeightUnit != null) 'productWeightUnit': productWeightUnit,
+        if (length != null && width != null && height != null)
+          'dimensions': {
+            'length': length,
+            'width': width,
+            'height': height,
+            if (dimensionUnit != null) 'unit': dimensionUnit,
+          },
+        'displayRate': price,
+        'printedMrp': mrp,
+        if (gstPercentage != null) 'gstPercentage': gstPercentage,
+        'stock': inventoryQuantity,
+        if (pricePerBaseUnit != null) 'pricePerBaseUnit': pricePerBaseUnit,
+        'displayOrder': displayOrder,
+        'isDefault': isDefault,
+        'isActive': isActive,
+        if (paymentMethod != null) 'paymentMethod': paymentMethod,
+        if (isPrepaidAllowed != null) 'isPrepaidAllowed': isPrepaidAllowed,
+        if (isPartialPaymentAllowed != null) 'isPartialPaymentAllowed': isPartialPaymentAllowed,
+        if (minimumPartialPaymentPercentage != null)
+          'minimumPartialPaymentPercentage': minimumPartialPaymentPercentage,
+        if (codCharge != null) 'codCharge': codCharge,
+        'freeShipping': freeShipping,
+        if (shippingChargeOverride != null) 'shippingChargeOverride': shippingChargeOverride,
+        if (codChargeOverride != null) 'codChargeOverride': codChargeOverride,
       };
 }
 
+double? _doubleOrNull(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value == null) return null;
+  return double.tryParse(value.toString());
+}
+
+int? _intOrNull(dynamic value) {
+  if (value is num) return value.toInt();
+  if (value == null) return null;
+  return int.tryParse(value.toString());
+}
+
 class ProductModel {
+  static ProductModel? fromRouteExtra(Object? extra, String productId) {
+    if (extra is ProductModel) return extra.id == productId ? extra : null;
+    if (extra is! Map<String, dynamic>) return null;
+    if ((extra['_id'] ?? extra['id'])?.toString() != productId) return null;
+    try {
+      return ProductModel.fromJson(extra);
+    } on TypeError {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   final String id;
+  final String slug;
   final String title;
   final String? description;
+  final String hsnCode;
+  final String technicalName;
+  final int? version;
+  final bool isDeleted;
+  final DateTime? deletedAt;
   final String category;
   final String? categoryId;
   final List<String> categoryIds;
@@ -101,8 +223,14 @@ class ProductModel {
 
   ProductModel({
     required this.id,
+    this.slug = '',
     required this.title,
     this.description,
+    this.hsnCode = '',
+    this.technicalName = '',
+    this.version,
+    this.isDeleted = false,
+    this.deletedAt,
     required this.category,
     this.categoryId,
     this.categoryIds = const [],
@@ -112,18 +240,18 @@ class ProductModel {
     this.assignedCollections = const [],
     this.collectionIds = const [],
     this.subCollectionIds = const [],
-    this.brand = 'Krishi Bhandar',
-    this.status = 'active',
+    this.brand = '',
+    this.status = '',
     this.buy1get1 = false,
     this.images = const [],
     this.variants = const [],
     required this.price,
     required this.mrp,
     this.stock = 0,
-    this.inStock = true,
-    this.isPublished = true,
+    this.inStock = false,
+    this.isPublished = false,
     this.isFeatured = false,
-    this.rating = 4.5,
+    this.rating = 0,
     this.reviewsCount = 0,
     this.createdAt,
     this.updatedAt,
@@ -134,7 +262,7 @@ class ProductModel {
       ? variants.first.sku
       : null;
   String get optionTitle => variants.isNotEmpty ? variants.first.title : 'Default';
-  String get mainImage => images.isNotEmpty ? images.first : 'https://placehold.co/400x400/png?text=Bhandar+Product';
+  String get mainImage => images.isNotEmpty ? images.first : '';
   double get discountPercent => mrp > price && mrp > 0 ? ((mrp - price) / mrp) * 100 : 0.0;
   List<String> get collections => assignedCollections;
 
@@ -216,16 +344,19 @@ class ProductModel {
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
     List<String> imgList = [];
-    if (json['images'] != null && json['images'] is List) {
-      for (var img in json['images']) {
+    final rawImages = json['productImages'] ?? json['images'];
+    if (rawImages is List) {
+      final ordered = [...rawImages.whereType<Map>()]..sort((a, b) =>
+          (_intOrNull(a['displayOrder']) ?? 0).compareTo(_intOrNull(b['displayOrder']) ?? 0));
+      for (var img in rawImages.where((item) => item is! Map)) {
         if (img is String) {
           if (img.isNotEmpty) imgList.add(img);
-        } else if (img is Map) {
-          final url = img['original'] ?? img['medium'] ?? img['low'] ?? img['src'] ?? img['url'];
-          if (url != null && url.toString().isNotEmpty) {
-            imgList.add(url.toString());
-          }
         }
+      }
+      for (final img in ordered) {
+        final url = img['originalObjectName'] ?? img['midObjectName'] ?? img['lowObjectName'] ??
+            img['original'] ?? img['medium'] ?? img['low'] ?? img['src'] ?? img['url'];
+        if (url != null && url.toString().isNotEmpty) imgList.add(url.toString());
       }
     } else if (json['image'] != null) {
       if (json['image'] is String && json['image'].toString().isNotEmpty) {
@@ -363,13 +494,19 @@ class ProductModel {
       resolvedSubCat = pType;
     }
 
-    final productStatus = (json['status']?.toString() ?? 'active').toLowerCase();
-    final isBogo = json['buy1get1'] == true || (json['title']?.toString().contains('1+1') ?? false);
+    final productStatus = (json['status']?.toString() ?? '').toLowerCase();
+    final activeStock = varList.where((variant) => variant.isActive).fold<int>(0, (sum, variant) => sum + variant.inventoryQuantity);
 
     return ProductModel(
       id: (json['_id'] ?? json['id'] ?? json['handle'] ?? '').toString(),
+      slug: (json['slug'] ?? json['handle'] ?? '').toString(),
       title: (json['title'] ?? json['name'] ?? 'Untitled Product').toString(),
       description: json['description']?.toString() ?? json['bodyHtml']?.toString() ?? json['body_html']?.toString(),
+      hsnCode: (json['hsnCode'] ?? '').toString(),
+      technicalName: (json['technicalName'] ?? '').toString(),
+      version: _intOrNull(json['version']),
+      isDeleted: json['isDeleted'] == true,
+      deletedAt: json['deletedAt'] != null ? DateTime.tryParse(json['deletedAt'].toString()) : null,
       category: catName,
       categoryId: rawCatId,
       categoryIds: catIdsList,
@@ -379,19 +516,19 @@ class ProductModel {
       assignedCollections: collectionList,
       collectionIds: colIdsList,
       subCollectionIds: subColIdsList,
-      brand: (json['vendor'] ?? json['brand'] ?? 'Krishi Bhandar').toString(),
+      brand: (json['brandName'] ?? json['vendor'] ?? json['brand'] ?? '').toString(),
       status: productStatus,
-      buy1get1: isBogo,
+      buy1get1: json['buy1get1'] == true,
       images: imgList,
       variants: varList,
       price: basePrice,
       mrp: baseMrp >= basePrice ? baseMrp : basePrice,
-      stock: totalStock,
-      inStock: json['inStock'] == true || (productStatus == 'active'),
-      isPublished: json['isPublished'] != false && productStatus != 'draft' && productStatus != 'archived',
-      isFeatured: json['isFeatured'] == true || isBogo,
-      rating: (json['rating'] is num) ? (json['rating'] as num).toDouble() : 4.5,
-      reviewsCount: (json['reviewsCount'] is num) ? (json['reviewsCount'] as num).toInt() : 0,
+      stock: activeStock,
+      inStock: activeStock > 0,
+      isPublished: productStatus == 'active',
+      isFeatured: json['isFeatured'] == true,
+      rating: (json['averageRating'] is num) ? (json['averageRating'] as num).toDouble() : 0,
+      reviewsCount: (json['totalReviews'] is num) ? (json['totalReviews'] as num).toInt() : 0,
       createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null,
       updatedAt: json['updatedAt'] != null ? DateTime.tryParse(json['updatedAt'].toString()) : null,
     );
@@ -400,28 +537,21 @@ class ProductModel {
   Map<String, dynamic> toJson() => {
         'title': title,
         'description': description ?? '',
-        'category': category,
+        'brandName': brand,
+        'hsnCode': hsnCode,
+        'technicalName': technicalName,
+        'status': status.toUpperCase(),
         if (categoryId != null && categoryId!.isNotEmpty) 'categoryId': categoryId,
-        'categoryIds': categoryIds,
-        'subCategory': subCategory,
-        'productType': productType,
-        'tags': tags,
         'assignedCollections': assignedCollections,
-        if (collectionIds.isNotEmpty) 'collectionIds': collectionIds,
-        if (subCollectionIds.isNotEmpty) 'subCollectionIds': subCollectionIds,
-        'vendor': brand,
-        'brand': brand,
-        'status': status,
-        'buy1get1': buy1get1,
-        'images': images.map((u) => {'original': u, 'medium': u, 'low': u}).toList(),
-        'image': images.isNotEmpty ? images.first : '',
-        'variants': variants.map((v) => v.toJson()).toList(),
-        'price': price.toStringAsFixed(2),
-        'compareAtPrice': mrp.toStringAsFixed(2),
-        'mrp': mrp,
-        'inStock': inStock,
-        'isPublished': isPublished,
+        'tags': tags,
         'isFeatured': isFeatured,
+        'productImages': images.asMap().entries.map((entry) => {
+          'originalObjectName': entry.value,
+          'midObjectName': entry.value,
+          'lowObjectName': entry.value,
+          'displayOrder': entry.key,
+        }).toList(),
+        'variants': variants.map((v) => v.toJson()).toList(),
       };
 
   ProductModel copyWith({

@@ -30,8 +30,8 @@ class PaletteConfig {
     required this.accent,
     this.backgroundLight = const Color(0xFFF8FAFC),
     this.surfaceLight = Colors.white,
-    this.backgroundDark = const Color(0xFF0A0F1D),
-    this.surfaceDark = const Color(0xFF161E2E),
+    this.backgroundDark = const Color(0xFF0D110F),
+    this.surfaceDark = const Color(0xFF141A17),
   });
 }
 

@@ -10,6 +10,9 @@ class OrderState extends Equatable {
   final OrderStatus? statusFilter;
   final String? errorMessage;
   final bool isRefreshing;
+  final int page, limit, total, pages;
+  final Map<String, String> filters;
+  final OrderSummary? summary;
 
   const OrderState({
     this.status = OrderStateStatus.initial,
@@ -18,6 +21,12 @@ class OrderState extends Equatable {
     this.statusFilter,
     this.errorMessage,
     this.isRefreshing = false,
+    this.page = 1,
+    this.limit = 20,
+    this.total = 0,
+    this.pages = 0,
+    this.filters = const {},
+    this.summary,
   });
 
   bool get isLoading => status == OrderStateStatus.loading;
@@ -35,12 +44,21 @@ class OrderState extends Equatable {
         final matchesOrderNum = o.orderNumber.toLowerCase().contains(q);
         final matchesCustomer = o.customerName.toLowerCase().contains(q);
         final matchesPhone = o.customerPhone.toLowerCase().contains(q);
-        final matchesEmail = o.customerEmail?.toLowerCase().contains(q) ?? false;
+        final matchesEmail =
+            o.customerEmail?.toLowerCase().contains(q) ?? false;
         final matchesAddress = o.shippingAddress.toLowerCase().contains(q);
-        final matchesItems = o.items.any((item) => item.title.toLowerCase().contains(q));
-        final matchesPayment = o.paymentMethod.toLowerCase().contains(q) || o.paymentStatus.toLowerCase().contains(q);
+        final matchesItems =
+            o.items.any((item) => item.title.toLowerCase().contains(q));
+        final matchesPayment = o.paymentMethod.toLowerCase().contains(q) ||
+            o.paymentStatus.toLowerCase().contains(q);
 
-        return matchesOrderNum || matchesCustomer || matchesPhone || matchesEmail || matchesAddress || matchesItems || matchesPayment;
+        return matchesOrderNum ||
+            matchesCustomer ||
+            matchesPhone ||
+            matchesEmail ||
+            matchesAddress ||
+            matchesItems ||
+            matchesPayment;
       }).toList();
     }
 
@@ -70,6 +88,12 @@ class OrderState extends Equatable {
   int get lostCount => countByStatus(OrderStatus.lost);
   int get cancelledCount => countByStatus(OrderStatus.cancelled);
 
+  double get summaryTotalValue => summary?.totalValue ?? totalRevenue;
+  int get summaryPendingCount => summary?.pendingCount ?? pendingCount;
+  int get summaryConfirmedCount => summary?.confirmedCount ?? confirmedCount;
+  int get summaryShippedCount => summary?.shippedCount ?? shippedCount;
+  int get summaryDeliveredCount => summary?.deliveredCount ?? deliveredCount;
+
   OrderState copyWith({
     OrderStateStatus? status,
     List<OrderModel>? orders,
@@ -77,17 +101,44 @@ class OrderState extends Equatable {
     OrderStatus? Function()? statusFilter,
     String? errorMessage,
     bool? isRefreshing,
+    int? page,
+    int? limit,
+    int? total,
+    int? pages,
+    Map<String, String>? filters,
+    OrderSummary? summary,
+    bool clearError = false,
+    bool clearSummary = false,
   }) {
     return OrderState(
       status: status ?? this.status,
       orders: orders ?? this.orders,
       searchQuery: searchQuery ?? this.searchQuery,
       statusFilter: statusFilter != null ? statusFilter() : this.statusFilter,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       isRefreshing: isRefreshing ?? this.isRefreshing,
+      page: page ?? this.page,
+      limit: limit ?? this.limit,
+      total: total ?? this.total,
+      pages: pages ?? this.pages,
+      filters: filters ?? this.filters,
+      summary: clearSummary ? null : summary ?? this.summary,
     );
   }
 
   @override
-  List<Object?> get props => [status, orders, searchQuery, statusFilter, errorMessage, isRefreshing];
+  List<Object?> get props => [
+        status,
+        orders,
+        searchQuery,
+        statusFilter,
+        errorMessage,
+        isRefreshing,
+        page,
+        limit,
+        total,
+        pages,
+        filters,
+        summary
+      ];
 }

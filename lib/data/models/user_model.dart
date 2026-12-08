@@ -30,20 +30,23 @@ class UserModel extends Equatable {
 
   factory UserModel.fromJson(Map<String, dynamic> json, {String? token}) {
     UserType type = UserType.customer;
-    final roleRaw = (json['userType'] ?? json['role'] ?? 'admin').toString().toLowerCase();
-    if (roleRaw == 'admin' || roleRaw == 'superadmin') {
+    final roleRaw =
+        (json['userType'] ?? json['role'] ?? '').toString().toLowerCase();
+    if (roleRaw == 'admin') {
       type = UserType.admin;
     }
 
     return UserModel(
-      id: json['_id'] ?? json['id']?.toString() ?? '',
-      name: json['name'] ?? json['fullName'] ?? 'Bhandar Admin',
-      phone: json['phone'] ?? json['phoneNumber'] ?? '+91 9876543210',
-      email: json['email'] ?? 'admin@krishibhandar.com',
+      id: (json['_id'] ?? json['id'] ?? '').toString(),
+      name: (json['name'] ?? json['fullName'] ?? '').toString(),
+      phone: (json['phone'] ?? json['phoneNumber'] ?? '').toString(),
+      email: json['email']?.toString(),
       userType: type,
       token: token ?? json['token'],
       avatarUrl: json['avatarUrl'] ?? json['avatar'],
-      createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt']) : null,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'])
+          : null,
     );
   }
 
@@ -81,5 +84,6 @@ class UserModel extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, name, phone, email, userType, token, avatarUrl, createdAt];
+  List<Object?> get props =>
+      [id, name, phone, email, userType, token, avatarUrl, createdAt];
 }

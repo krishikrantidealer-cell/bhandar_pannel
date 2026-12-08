@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:go_router/go_router.dart';
+import 'package:flutter/foundation.dart';
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'core/routing/app_router.dart';
@@ -8,15 +11,9 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/bhandar_repository.dart';
 import 'services/bhandar_api_service.dart';
 import 'logic/auth/auth_bloc.dart';
+import 'logic/auth/auth_event.dart';
 import 'logic/theme/theme_bloc.dart';
 import 'logic/theme/theme_state.dart';
-import 'logic/products/product_bloc.dart';
-import 'logic/categories/category_bloc.dart';
-import 'logic/collections/collection_bloc.dart';
-import 'logic/orders/order_bloc.dart';
-import 'logic/banners/banner_bloc.dart';
-import 'logic/coupons/coupon_bloc.dart';
-import 'logic/dashboard/dashboard_bloc.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,7 +26,21 @@ void main() async {
   final repository = BhandarRepository(apiService: apiService);
 
   final authBloc = AuthBloc(repository: repository, prefs: prefs);
+  apiClient.onAuthExpired = () => authBloc.add(const AuthSessionExpired());
   final themeBloc = ThemeBloc(prefs: prefs);
+  var lastThemeApiUrl = themeBloc.state.apiBaseUrl;
+  const configuredApiUrl = String.fromEnvironment('API_BASE_URL');
+  apiClient.baseUrl = configuredApiUrl.isNotEmpty
+      ? configuredApiUrl
+      : (kDebugMode ? AppConfig.localApiBaseUrl : lastThemeApiUrl);
+  themeBloc.stream.listen((themeState) {
+    if (configuredApiUrl.isEmpty && themeState.apiBaseUrl != lastThemeApiUrl) {
+      lastThemeApiUrl = themeState.apiBaseUrl;
+      apiClient.baseUrl = themeState.apiBaseUrl;
+      apiClient.clearCache();
+      authBloc.add(const AuthBaseUrlChanged());
+    }
+  });
   final router = AppRouter.createRouter(authBloc);
 
   runApp(
@@ -41,13 +52,6 @@ void main() async {
         providers: [
           BlocProvider<AuthBloc>.value(value: authBloc),
           BlocProvider<ThemeBloc>.value(value: themeBloc),
-          BlocProvider<ProductBloc>(create: (_) => ProductBloc(repository: repository)),
-          BlocProvider<CategoryBloc>(create: (_) => CategoryBloc(repository: repository)),
-          BlocProvider<CollectionBloc>(create: (_) => CollectionBloc(repository: repository)),
-          BlocProvider<OrderBloc>(create: (_) => OrderBloc(repository: repository)),
-          BlocProvider<BannerBloc>(create: (_) => BannerBloc(repository: repository)),
-          BlocProvider<CouponBloc>(create: (_) => CouponBloc(repository: repository)),
-          BlocProvider<DashboardBloc>(create: (_) => DashboardBloc(repository: repository)),
         ],
         child: BhandarAdminApp(router: router),
       ),
@@ -86,6 +90,13 @@ class BhandarAdminApp extends StatelessWidget {
           themeMode: themeState.themeMode,
           theme: lightTheme,
           darkTheme: darkTheme,
+          localizationsDelegates: const [
+            quill.FlutterQuillLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en')],
           themeAnimationDuration: const Duration(milliseconds: 350),
           themeAnimationCurve: Curves.easeInOutCubic,
         );

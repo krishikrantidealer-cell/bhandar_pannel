@@ -20,11 +20,12 @@ class CollectionState extends Equatable {
     CollectionStatus? status,
     List<CollectionModel>? collections,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return CollectionState(
       status: status ?? this.status,
       collections: collections ?? this.collections,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../core/network/api_client.dart';
 import '../../logic/collections/collection_bloc.dart';
 import '../../logic/collections/collection_event.dart';
 import '../../logic/collections/collection_state.dart';
@@ -9,9 +10,9 @@ import '../../logic/products/product_state.dart';
 import '../../logic/theme/theme_bloc.dart';
 import '../../logic/theme/theme_state.dart';
 import '../../models/collection_model.dart';
+import '../../models/product_model.dart';
 import '../../core/utils/image_upload_helper.dart';
 import '../widgets/image_preview.dart';
-import '../widgets/status_badge.dart';
 import '../widgets/shimmer_loading.dart';
 
 class CollectionsView extends StatefulWidget {
@@ -27,6 +28,7 @@ class _CollectionsViewState extends State<CollectionsView>
   @override
   bool get wantKeepAlive => true;
   final TextEditingController _searchController = TextEditingController();
+  String _statusFilter = '';
 
   @override
   void dispose() {
@@ -42,8 +44,8 @@ class _CollectionsViewState extends State<CollectionsView>
   }) {
     final nameCtl = TextEditingController(text: existingSub?.name ?? '');
     final slugCtl = TextEditingController(text: existingSub?.slug ?? '');
-    final countCtl = TextEditingController(text: existingSub?.count ?? '');
     final imgCtl = TextEditingController(text: existingSub?.image ?? '');
+    var active = existingSub?.isActive ?? true;
 
     showDialog(
       context: parentContext,
@@ -54,10 +56,12 @@ class _CollectionsViewState extends State<CollectionsView>
           final currentImg = imgCtl.text.trim();
 
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            backgroundColor: isDark ? const Color(0xFF141A17) : Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             actionsPadding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
             title: Row(
               children: [
@@ -68,15 +72,20 @@ class _CollectionsViewState extends State<CollectionsView>
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    existingSub == null ? Icons.add_photo_alternate_rounded : Icons.edit_rounded,
+                    existingSub == null
+                        ? Icons.add_photo_alternate_rounded
+                        : Icons.edit_rounded,
                     color: primaryColor,
                     size: 20,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  existingSub == null ? 'Add Sub-Category' : 'Edit Sub-Category Details',
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                  existingSub == null
+                      ? 'Add Sub-Collection'
+                      : 'Edit Sub-Collection Details',
+                  style: const TextStyle(
+                      fontSize: 15.5, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -95,10 +104,14 @@ class _CollectionsViewState extends State<CollectionsView>
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                            color: isDark
+                                ? const Color(0xFF0B0F0D)
+                                : const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                              color: isDark
+                                  ? const Color(0xFF222C27)
+                                  : const Color(0xFFCBD5E1),
                             ),
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -111,7 +124,8 @@ class _CollectionsViewState extends State<CollectionsView>
                                   enableEnlarge: true,
                                 )
                               : const Center(
-                                  child: Icon(Icons.image_outlined, size: 28, color: Color(0xFF94A3B8)),
+                                  child: Icon(Icons.image_outlined,
+                                      size: 28, color: Color(0xFF94A3B8)),
                                 ),
                         ),
                         const SizedBox(width: 14),
@@ -120,13 +134,20 @@ class _CollectionsViewState extends State<CollectionsView>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                existingSub == null ? 'Create Sub-Category' : 'Edit Sub-Category Details',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                existingSub == null
+                                    ? 'Create Sub-Collection'
+                                    : 'Edit Sub-Collection Details',
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Upload a sub-category image directly to Google Storage or paste URL below',
-                                style: TextStyle(fontSize: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                                'Upload a sub-collection image directly to Google Storage or paste URL below',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B)),
                               ),
                             ],
                           ),
@@ -143,13 +164,16 @@ class _CollectionsViewState extends State<CollectionsView>
                             controller: nameCtl,
                             style: const TextStyle(fontSize: 13),
                             decoration: const InputDecoration(
-                              labelText: 'Sub-Category Name *',
+                              labelText: 'Sub-Collection Name *',
                               hintText: 'e.g. Rice / Seeds',
                               isDense: true,
                             ),
                             onChanged: (v) {
                               if (slugCtl.text.isEmpty || existingSub == null) {
-                                slugCtl.text = v.toLowerCase().replaceAll(' ', '-').replaceAll(RegExp(r'[^a-z0-9\-]'), '');
+                                slugCtl.text = v
+                                    .toLowerCase()
+                                    .replaceAll(' ', '-')
+                                    .replaceAll(RegExp(r'[^a-z0-9\-]'), '');
                               }
                             },
                           ),
@@ -171,14 +195,18 @@ class _CollectionsViewState extends State<CollectionsView>
                     ),
                     const SizedBox(height: 12),
 
-                    TextField(
-                      controller: countCtl,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: const InputDecoration(
-                        labelText: 'Product Count Label (Optional)',
-                        hintText: 'e.g. 50+ Products (Leave empty for live auto-count)',
-                        isDense: true,
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0B0F0D)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
                       ),
+                      child: const Text(
+                          'Product counts come from assigned products in the database.',
+                          style: TextStyle(fontSize: 11)),
                     ),
                     const SizedBox(height: 12),
 
@@ -187,18 +215,23 @@ class _CollectionsViewState extends State<CollectionsView>
                       style: const TextStyle(fontSize: 13),
                       onChanged: (_) => setSubState(() {}),
                       decoration: InputDecoration(
-                        labelText: 'Sub-Category Image URL (Google Bucket)',
-                        hintText: 'https://storage.googleapis.com/... or paste image URL',
-                        prefixIcon: const Icon(Icons.image_search_rounded, size: 18),
+                        labelText: 'Sub-Collection Image URL (Google Bucket)',
+                        hintText:
+                            'https://storage.googleapis.com/... or paste image URL',
+                        prefixIcon:
+                            const Icon(Icons.image_search_rounded, size: 18),
                         suffixIcon: IconButton(
-                          tooltip: 'Upload image to Krishi Bhandar Google Bucket',
-                          icon: const Icon(Icons.cloud_upload_outlined, color: Color(0xFF3B82F6), size: 18),
+                          tooltip:
+                              'Upload image to Krishi Bhandar Google Bucket',
+                          icon: const Icon(Icons.cloud_upload_outlined,
+                              color: Color(0xFF3B82F6), size: 18),
                           onPressed: () async {
-                            final url = await ImageUploadHelper.pickAndUploadImage(
+                            final url =
+                                await ImageUploadHelper.pickAndUploadImage(
                               context: dialogCtx,
-                              folder: 'crops',
+                              folder: 'subcollection-image',
                             );
-                            if (url != null) {
+                            if (url != null && dialogCtx.mounted) {
                               setSubState(() {
                                 imgCtl.text = url;
                               });
@@ -208,6 +241,11 @@ class _CollectionsViewState extends State<CollectionsView>
                         isDense: true,
                       ),
                     ),
+                    SwitchListTile(
+                      title: const Text('Active in store'),
+                      value: active,
+                      onChanged: (value) => setSubState(() => active = value),
+                    ),
                   ],
                 ),
               ),
@@ -215,7 +253,8 @@ class _CollectionsViewState extends State<CollectionsView>
             actions: [
               if (onDelete != null)
                 TextButton.icon(
-                  style: TextButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
+                  style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFEF4444)),
                   icon: const Icon(Icons.delete_outline_rounded, size: 16),
                   label: const Text('Delete'),
                   onPressed: () {
@@ -223,26 +262,34 @@ class _CollectionsViewState extends State<CollectionsView>
                     Navigator.pop(subCtx);
                   },
                 ),
-              TextButton(onPressed: () => Navigator.pop(subCtx), child: const Text('Cancel')),
+              TextButton(
+                  onPressed: () => Navigator.pop(subCtx),
+                  child: const Text('Cancel')),
               ElevatedButton(
                 onPressed: () {
                   final sName = nameCtl.text.trim();
                   if (sName.isEmpty) return;
                   final sSlug = slugCtl.text.trim().isNotEmpty
                       ? slugCtl.text.trim()
-                      : sName.toLowerCase().replaceAll(' ', '-').replaceAll(RegExp(r'[^a-z0-9\-]'), '');
+                      : sName
+                          .toLowerCase()
+                          .replaceAll(' ', '-')
+                          .replaceAll(RegExp(r'[^a-z0-9\-]'), '');
                   final updated = SubCollectionModel(
-                    id: existingSub?.id ?? sSlug,
+                    id: existingSub?.id,
                     name: sName,
                     slug: sSlug,
-                    count: countCtl.text.trim().isNotEmpty ? countCtl.text.trim() : null,
-                    image: imgCtl.text.trim().isNotEmpty ? imgCtl.text.trim() : null,
-                    isActive: existingSub?.isActive ?? true,
+                    image: imgCtl.text.trim().isNotEmpty
+                        ? imgCtl.text.trim()
+                        : null,
+                    isActive: active,
                   );
                   onSave(updated);
                   Navigator.pop(subCtx);
                 },
-                child: Text(existingSub == null ? 'Add Sub-Category' : 'Save Details'),
+                child: Text(existingSub == null
+                    ? 'Add Sub-Collection'
+                    : 'Save Details'),
               ),
             ],
           );
@@ -254,33 +301,79 @@ class _CollectionsViewState extends State<CollectionsView>
   void _showManageProductsDialog({
     required BuildContext parentContext,
     required String targetTitle,
-    required String targetTagOrSlug,
-    required List<String> matchKeys,
+    required String collectionId,
   }) {
     final productBloc = parentContext.read<ProductBloc>();
-    final allProducts = productBloc.state.allProducts;
-
+    final allProducts = <ProductModel>[];
     final selectedIds = <String>{};
-    for (final p in allProducts) {
-      final isMatched = matchKeys.any((k) {
-        final lower = k.toLowerCase().trim();
-        return p.collectionIds.contains(k) ||
-            p.subCollectionIds.contains(k) ||
-            p.assignedCollections.contains(k) ||
-            p.assignedCollections.any((ac) => ac.toLowerCase().trim() == lower) ||
-            p.tags.any((t) => t.toLowerCase().trim() == lower);
-      });
-      if (isMatched) {
-        selectedIds.add(p.id);
-      }
-    }
-
     String searchQuery = '';
+    bool savingAssignments = false;
+    bool loadingProducts = true;
+    bool catalogLoadStarted = false;
+    String? catalogLoadError;
 
     showDialog(
       context: parentContext,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          if (!catalogLoadStarted) {
+            catalogLoadStarted = true;
+            Future<void>(() async {
+              try {
+                final loadedById = <String, ProductModel>{};
+                var page = 1;
+                var pages = 1;
+                var expectedTotal = 0;
+
+                // ProductBloc holds only the current admin-list page. Fetch the
+                // complete, non-deleted catalog in bounded API pages instead.
+                while (page <= pages) {
+                  final result =
+                      await productBloc.repository.getAdminProductsPage(
+                    page: page,
+                    limit: 500,
+                    status: 'ALL',
+                    includeDeleted: false,
+                    sort: 'newest',
+                  );
+                  pages = result.pages > pages ? result.pages : pages;
+                  expectedTotal = result.total;
+                  for (final product in result.products) {
+                    loadedById[product.id] = product;
+                  }
+                  if (result.products.isEmpty &&
+                      loadedById.length < expectedTotal) {
+                    throw StateError('The product list changed while loading.');
+                  }
+                  page++;
+                }
+
+                if (loadedById.length != expectedTotal) {
+                  throw StateError('The product list changed while loading.');
+                }
+                if (!ctx.mounted) return;
+                setDialogState(() {
+                  allProducts
+                    ..clear()
+                    ..addAll(loadedById.values);
+                  selectedIds
+                    ..clear()
+                    ..addAll(allProducts
+                        .where((product) =>
+                            product.assignedCollections.contains(collectionId))
+                        .map((product) => product.id));
+                  loadingProducts = false;
+                  catalogLoadError = null;
+                });
+              } catch (error) {
+                if (!ctx.mounted) return;
+                setDialogState(() {
+                  loadingProducts = false;
+                  catalogLoadError = error.toString();
+                });
+              }
+            });
+          }
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
           final primaryColor = Theme.of(ctx).colorScheme.primary;
 
@@ -288,15 +381,18 @@ class _CollectionsViewState extends State<CollectionsView>
             final matchesSearch = searchQuery.isEmpty ||
                 p.title.toLowerCase().contains(searchQuery.toLowerCase()) ||
                 p.brand.toLowerCase().contains(searchQuery.toLowerCase()) ||
-                (p.sku != null && p.sku!.toLowerCase().contains(searchQuery.toLowerCase()));
+                (p.sku != null &&
+                    p.sku!.toLowerCase().contains(searchQuery.toLowerCase()));
             return matchesSearch;
           }).toList();
 
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            backgroundColor: isDark ? const Color(0xFF141A17) : Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
             actionsPadding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
             title: Row(
               children: [
@@ -306,30 +402,41 @@ class _CollectionsViewState extends State<CollectionsView>
                     color: const Color(0xFF10B981).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.inventory_2_outlined, color: Color(0xFF10B981), size: 22),
+                  child: const Icon(Icons.inventory_2_outlined,
+                      color: Color(0xFF10B981), size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Manage Products: $targetTitle', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      Text('Manage Products: $targetTitle',
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w700)),
                       Text(
-                        'Select products to assign or remove from this collection / sub-category',
-                        style: TextStyle(fontSize: 11.5, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                        'Select products to assign or remove from this collection / sub-collection',
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B)),
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: primaryColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     '${selectedIds.length} Selected',
-                    style: TextStyle(color: primaryColor, fontSize: 12, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                        color: primaryColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
@@ -348,33 +455,44 @@ class _CollectionsViewState extends State<CollectionsView>
                             hintText: 'Search by title, brand, sku...',
                             prefixIcon: const Icon(Icons.search, size: 18),
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 10),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8)),
                           ),
                           style: const TextStyle(fontSize: 12.5),
-                          onChanged: (v) => setDialogState(() => searchQuery = v.trim()),
+                          onChanged: (v) =>
+                              setDialogState(() => searchQuery = v.trim()),
                         ),
                       ),
                       const SizedBox(width: 8),
                       TextButton.icon(
                         onPressed: () {
+                          if (loadingProducts || savingAssignments) return;
                           setDialogState(() {
-                            final visibleIds = filteredProducts.map((p) => p.id);
+                            final visibleIds =
+                                filteredProducts.map((p) => p.id);
                             selectedIds.addAll(visibleIds);
                           });
                         },
                         icon: const Icon(Icons.check_box_outlined, size: 16),
-                        label: const Text('Select All', style: TextStyle(fontSize: 11.5)),
+                        label: const Text('Select All',
+                            style: TextStyle(fontSize: 11.5)),
                       ),
                       TextButton.icon(
                         onPressed: () {
+                          if (loadingProducts || savingAssignments) return;
                           setDialogState(() {
-                            final visibleIds = filteredProducts.map((p) => p.id).toSet();
-                            selectedIds.removeWhere((id) => visibleIds.contains(id));
+                            final visibleIds =
+                                filteredProducts.map((p) => p.id).toSet();
+                            selectedIds
+                                .removeWhere((id) => visibleIds.contains(id));
                           });
                         },
-                        icon: const Icon(Icons.check_box_outline_blank, size: 16),
-                        label: const Text('Clear', style: TextStyle(fontSize: 11.5)),
+                        icon:
+                            const Icon(Icons.check_box_outline_blank, size: 16),
+                        label: const Text('Clear',
+                            style: TextStyle(fontSize: 11.5)),
                       ),
                     ],
                   ),
@@ -382,90 +500,162 @@ class _CollectionsViewState extends State<CollectionsView>
                   const Divider(height: 1),
                   // Products List
                   Expanded(
-                    child: filteredProducts.isEmpty
+                    child: loadingProducts
                         ? const Center(
-                            child: Text('No products match the filter.', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CircularProgressIndicator(),
+                                SizedBox(height: 12),
+                                Text('Loading all products...'),
+                              ],
+                            ),
                           )
-                        : ListView.separated(
-                            itemCount: filteredProducts.length,
-                            separatorBuilder: (context, index) => const Divider(height: 1),
-                            itemBuilder: (ctx, idx) {
-                              final p = filteredProducts[idx];
-                              final isSelected = selectedIds.contains(p.id);
-                              final imgUrl = p.images.isNotEmpty ? p.images.first : '';
-
-                              return CheckboxListTile(
-                                value: isSelected,
-                                activeColor: primaryColor,
-                                dense: true,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                onChanged: (val) {
-                                  setDialogState(() {
-                                    if (val == true) {
-                                      selectedIds.add(p.id);
-                                    } else {
-                                      selectedIds.remove(p.id);
-                                    }
-                                  });
-                                },
-                                secondary: Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(6),
+                        : catalogLoadError != null
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Text(
+                                    'Could not load the complete product list. Close this dialog and try again.\n$catalogLoadError',
+                                    textAlign: TextAlign.center,
                                   ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: imgUrl.isNotEmpty
-                                      ? ImagePreview(url: imgUrl, width: 38, height: 38, fit: BoxFit.cover)
-                                      : const Icon(Icons.inventory_2_outlined, size: 20, color: Color(0xFF94A3B8)),
                                 ),
-                                title: Text(p.title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                subtitle: Text(
-                                  '₹${p.price.toStringAsFixed(0)} • ${p.brand.isNotEmpty ? p.brand : 'Krishi Bhandar'}',
-                                  style: TextStyle(fontSize: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                                ),
-                              );
-                            },
-                          ),
+                              )
+                            : filteredProducts.isEmpty
+                                ? const Center(
+                                    child: Text('No products match the filter.',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Color(0xFF94A3B8))),
+                                  )
+                                : ListView.separated(
+                                    itemCount: filteredProducts.length,
+                                    separatorBuilder: (context, index) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (ctx, idx) {
+                                      final p = filteredProducts[idx];
+                                      final isSelected =
+                                          selectedIds.contains(p.id);
+                                      final imgUrl = p.images.isNotEmpty
+                                          ? p.images.first
+                                          : '';
+
+                                      return CheckboxListTile(
+                                        value: isSelected,
+                                        activeColor: primaryColor,
+                                        dense: true,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 2),
+                                        onChanged: savingAssignments
+                                            ? null
+                                            : (val) {
+                                                setDialogState(() {
+                                                  if (val == true) {
+                                                    selectedIds.add(p.id);
+                                                  } else {
+                                                    selectedIds.remove(p.id);
+                                                  }
+                                                });
+                                              },
+                                        secondary: Container(
+                                          width: 38,
+                                          height: 38,
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? const Color(0xFF0B0F0D)
+                                                : const Color(0xFFF1F5F9),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          clipBehavior: Clip.antiAlias,
+                                          child: imgUrl.isNotEmpty
+                                              ? ImagePreview(
+                                                  url: imgUrl,
+                                                  width: 38,
+                                                  height: 38,
+                                                  fit: BoxFit.cover)
+                                              : const Icon(
+                                                  Icons.inventory_2_outlined,
+                                                  size: 20,
+                                                  color: Color(0xFF94A3B8)),
+                                        ),
+                                        title: Text(p.title,
+                                            style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis),
+                                        subtitle: Text(
+                                          '₹${p.price.toStringAsFixed(0)} • ${p.brand.isNotEmpty ? p.brand : 'Krishi Bhandar'}',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: isDark
+                                                  ? const Color(0xFF94A3B8)
+                                                  : const Color(0xFF64748B)),
+                                        ),
+                                      );
+                                    },
+                                  ),
                   ),
                 ],
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Cancel')),
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx),
+                  child: const Text('Cancel')),
               ElevatedButton.icon(
                 icon: const Icon(Icons.save_rounded, size: 16),
-                label: Text('Save Assignments (${selectedIds.length})'),
-                onPressed: () {
-                  final tag = targetTagOrSlug.trim();
-                  final titleKey = targetTitle.trim();
-                  for (final p in allProducts) {
-                    final shouldBeAssigned = selectedIds.contains(p.id);
-                    final isCurrentlyAssigned = p.assignedCollections.contains(tag) ||
-                        p.assignedCollections.any((ac) =>
-                            ac.toLowerCase() == tag.toLowerCase() ||
-                            ac.toLowerCase() == titleKey.toLowerCase());
-
-                    if (shouldBeAssigned && !isCurrentlyAssigned) {
-                      final updatedAssigned = {...p.assignedCollections, tag, titleKey}.toList();
-                      productBloc.add(UpdateProductEvent(p.copyWith(assignedCollections: updatedAssigned)));
-                    } else if (!shouldBeAssigned && isCurrentlyAssigned) {
-                      final updatedAssigned = p.assignedCollections.where((ac) =>
-                          ac.toLowerCase() != tag.toLowerCase() &&
-                          ac.toLowerCase() != titleKey.toLowerCase()).toList();
-                      productBloc.add(UpdateProductEvent(p.copyWith(assignedCollections: updatedAssigned)));
-                    }
-                  }
-                  Navigator.pop(dialogCtx);
-                  ScaffoldMessenger.of(parentContext).showSnackBar(
-                    SnackBar(
-                      content: Text('Updated: ${selectedIds.length} products assigned to $targetTitle'),
-                      backgroundColor: const Color(0xFF10B981),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
+                label: Text(selectedIds.length > 3000
+                    ? 'Maximum 3000 products'
+                    : 'Save Assignments (${selectedIds.length})'),
+                onPressed: savingAssignments ||
+                        loadingProducts ||
+                        catalogLoadError != null ||
+                        selectedIds.length > 3000
+                    ? null
+                    : () async {
+                        setDialogState(() => savingAssignments = true);
+                        final collectionBloc =
+                            parentContext.read<CollectionBloc>();
+                        try {
+                          await collectionBloc.repository.setCollectionProducts(
+                            collectionId,
+                            selectedIds.toList(),
+                          );
+                        } catch (error) {
+                          if (dialogCtx.mounted) {
+                            setDialogState(() => savingAssignments = false);
+                          }
+                          if (parentContext.mounted) {
+                            ScaffoldMessenger.of(parentContext).showSnackBar(
+                              SnackBar(
+                                content:
+                                    Text('Failed to save assignments: $error'),
+                                backgroundColor: const Color(0xFFEF4444),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                          return;
+                        }
+                        if (!productBloc.isClosed) {
+                          productBloc.add(const LoadProducts());
+                        }
+                        if (!collectionBloc.isClosed) {
+                          collectionBloc.add(const LoadCollections());
+                        }
+                        if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                        if (!parentContext.mounted) return;
+                        ScaffoldMessenger.of(parentContext).showSnackBar(
+                          SnackBar(
+                            content: const Text('Assignments saved.'),
+                            backgroundColor: const Color(0xFF10B981),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
               ),
             ],
           );
@@ -475,23 +665,35 @@ class _CollectionsViewState extends State<CollectionsView>
   }
 
   void _showAddEditCollectionModal({CollectionModel? existingCollection}) {
-    final nameController = TextEditingController(text: existingCollection?.name ?? '');
-    final slugController = TextEditingController(text: existingCollection?.slug ?? '');
-    final descController = TextEditingController(text: existingCollection?.description ?? '');
-    final bannerController = TextEditingController(text: existingCollection?.bannerImage ?? '');
-    final stripBannerController = TextEditingController(text: existingCollection?.stripBanner ?? '');
-    final bannerTitleController = TextEditingController(text: existingCollection?.bannerTitle ?? '');
+    final nameController =
+        TextEditingController(text: existingCollection?.name ?? '');
+    final slugController =
+        TextEditingController(text: existingCollection?.slug ?? '');
+    final descController =
+        TextEditingController(text: existingCollection?.description ?? '');
+    final bannerController =
+        TextEditingController(text: existingCollection?.bannerImage ?? '');
+    final stripBannerController =
+        TextEditingController(text: existingCollection?.stripBanner ?? '');
+    final bannerTitleController =
+        TextEditingController(text: existingCollection?.bannerTitle ?? '');
     final priorityController = TextEditingController(
-      text: existingCollection != null ? existingCollection.priority.toString() : '0',
+      text: existingCollection != null
+          ? existingCollection.priority.toString()
+          : '0',
     );
-    
+
     // Copy existing subcollections so we can edit them
     List<SubCollectionModel> editableSubs = existingCollection != null
         ? List<SubCollectionModel>.from(existingCollection.subCollections)
         : [];
 
     bool isActive = existingCollection?.isActive ?? true;
+    bool showInCollections = existingCollection?.showInCollections ?? true;
     String headingType = existingCollection?.headingType ?? 'both';
+    final bloc = context.read<CollectionBloc>();
+    bool saving = false;
+    String? saveError;
 
     showDialog(
       context: context,
@@ -504,10 +706,12 @@ class _CollectionsViewState extends State<CollectionsView>
           final stripUrl = stripBannerController.text.trim();
 
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            backgroundColor: isDark ? const Color(0xFF141A17) : Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
             actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
             title: Row(
               children: [
@@ -518,7 +722,9 @@ class _CollectionsViewState extends State<CollectionsView>
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    existingCollection == null ? Icons.collections_bookmark_rounded : Icons.edit_note_rounded,
+                    existingCollection == null
+                        ? Icons.collections_bookmark_rounded
+                        : Icons.edit_note_rounded,
                     color: primaryColor,
                     size: 22,
                   ),
@@ -529,15 +735,20 @@ class _CollectionsViewState extends State<CollectionsView>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        existingCollection == null ? 'Add New Collection' : 'Edit Collection',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                        existingCollection == null
+                            ? 'Add New Collection'
+                            : 'Edit Collection',
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        'Configure collection banners, strip banner / text header, and sub-categories',
+                        'Configure main collection image, collection banner / text header, and sub-collections',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
@@ -560,16 +771,22 @@ class _CollectionsViewState extends State<CollectionsView>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Main Banner Preview',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                              const Text('Main Collection Image Preview',
+                                  style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600)),
                               const SizedBox(height: 6),
                               Container(
                                 height: 100,
                                 decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                                  color: isDark
+                                      ? const Color(0xFF0B0F0D)
+                                      : const Color(0xFFF8FAFC),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                                    color: isDark
+                                        ? const Color(0xFF222C27)
+                                        : const Color(0xFFE2E8F0),
                                   ),
                                 ),
                                 clipBehavior: Clip.antiAlias,
@@ -583,7 +800,8 @@ class _CollectionsViewState extends State<CollectionsView>
                                       )
                                     : Center(
                                         child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
                                           children: [
                                             Icon(Icons.image_outlined,
                                                 size: 26,
@@ -592,7 +810,7 @@ class _CollectionsViewState extends State<CollectionsView>
                                                     : const Color(0xFF94A3B8)),
                                             const SizedBox(height: 4),
                                             Text(
-                                              'No Banner Image',
+                                              'No Main Collection Image',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 color: isDark
@@ -614,16 +832,22 @@ class _CollectionsViewState extends State<CollectionsView>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Strip Banner Preview',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                              const Text('Collection Banner Preview',
+                                  style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600)),
                               const SizedBox(height: 6),
                               Container(
                                 height: 100,
                                 decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                                  color: isDark
+                                      ? const Color(0xFF0B0F0D)
+                                      : const Color(0xFFF8FAFC),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                                    color: isDark
+                                        ? const Color(0xFF222C27)
+                                        : const Color(0xFFE2E8F0),
                                   ),
                                 ),
                                 clipBehavior: Clip.antiAlias,
@@ -637,7 +861,8 @@ class _CollectionsViewState extends State<CollectionsView>
                                       )
                                     : Center(
                                         child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
                                           children: [
                                             Icon(Icons.view_stream_outlined,
                                                 size: 26,
@@ -646,7 +871,7 @@ class _CollectionsViewState extends State<CollectionsView>
                                                     : const Color(0xFF94A3B8)),
                                             const SizedBox(height: 4),
                                             Text(
-                                              'No Strip Banner',
+                                              'No Collection Banner',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 color: isDark
@@ -677,8 +902,11 @@ class _CollectionsViewState extends State<CollectionsView>
                               hintText: 'e.g. Shop by Crop or Monsoon Offers',
                               isDense: true,
                               filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              fillColor: isDark
+                                  ? const Color(0xFF0B0F0D)
+                                  : const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8)),
                             ),
                             onChanged: (val) {
                               if (existingCollection == null) {
@@ -701,8 +929,11 @@ class _CollectionsViewState extends State<CollectionsView>
                               hintText: 'shop-by-crop',
                               isDense: true,
                               filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              fillColor: isDark
+                                  ? const Color(0xFF0B0F0D)
+                                  : const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
                         ),
@@ -725,16 +956,28 @@ class _CollectionsViewState extends State<CollectionsView>
                               labelText: 'Heading Display Style',
                               isDense: true,
                               filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              fillColor: isDark
+                                  ? const Color(0xFF0B0F0D)
+                                  : const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8)),
                             ),
                             items: const [
-                              DropdownMenuItem(value: 'both', child: Text('Both (Strip Banner + Title Text)')),
-                              DropdownMenuItem(value: 'strip_banner', child: Text('Strip Banner Heading')),
-                              DropdownMenuItem(value: 'text', child: Text('Text Title Heading')),
+                              DropdownMenuItem(
+                                  value: 'both',
+                                  child:
+                                      Text('Both (Strip Banner + Title Text)')),
+                              DropdownMenuItem(
+                                  value: 'strip_banner',
+                                  child: Text('Strip Banner Heading')),
+                              DropdownMenuItem(
+                                  value: 'text',
+                                  child: Text('Text Title Heading')),
                             ],
                             onChanged: (val) {
-                              if (val != null) setModalState(() => headingType = val);
+                              if (val != null) {
+                                setModalState(() => headingType = val);
+                              }
                             },
                           ),
                         ),
@@ -750,8 +993,11 @@ class _CollectionsViewState extends State<CollectionsView>
                               hintText: '10',
                               isDense: true,
                               filled: true,
-                              fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              fillColor: isDark
+                                  ? const Color(0xFF0B0F0D)
+                                  : const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
                         ),
@@ -768,8 +1014,11 @@ class _CollectionsViewState extends State<CollectionsView>
                         prefixIcon: const Icon(Icons.title_rounded, size: 18),
                         isDense: true,
                         filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        fillColor: isDark
+                            ? const Color(0xFF0B0F0D)
+                            : const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -779,18 +1028,22 @@ class _CollectionsViewState extends State<CollectionsView>
                       style: const TextStyle(fontSize: 13.5),
                       onChanged: (_) => setModalState(() {}),
                       decoration: InputDecoration(
-                        labelText: 'Main Banner Image URL (Optional if Strip Banner used)',
-                        hintText: 'https://storage.googleapis.com/... or paste image URL',
+                        labelText: 'Main Collection Image URL',
+                        hintText:
+                            'https://storage.googleapis.com/... or paste image URL',
                         prefixIcon: const Icon(Icons.image_outlined, size: 18),
                         suffixIcon: IconButton(
-                          tooltip: 'Upload image to Krishi Bhandar Google Bucket',
-                          icon: const Icon(Icons.cloud_upload_outlined, color: Color(0xFF3B82F6), size: 20),
+                          tooltip:
+                              'Upload main collection image to Krishi Bhandar Google Bucket',
+                          icon: const Icon(Icons.cloud_upload_outlined,
+                              color: Color(0xFF3B82F6), size: 20),
                           onPressed: () async {
-                            final url = await ImageUploadHelper.pickAndUploadImage(
+                            final url =
+                                await ImageUploadHelper.pickAndUploadImage(
                               context: modalCtx,
-                              folder: 'collections',
+                              folder: 'collection-banner',
                             );
-                            if (url != null) {
+                            if (url != null && modalCtx.mounted) {
                               setModalState(() {
                                 bannerController.text = url;
                               });
@@ -799,8 +1052,11 @@ class _CollectionsViewState extends State<CollectionsView>
                         ),
                         isDense: true,
                         filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        fillColor: isDark
+                            ? const Color(0xFF0B0F0D)
+                            : const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -810,18 +1066,23 @@ class _CollectionsViewState extends State<CollectionsView>
                       style: const TextStyle(fontSize: 13.5),
                       onChanged: (_) => setModalState(() {}),
                       decoration: InputDecoration(
-                        labelText: 'Strip Banner URL (Google Bucket) (Renders on Home Screen)',
-                        hintText: 'https://storage.googleapis.com/... or paste strip image URL',
-                        prefixIcon: const Icon(Icons.view_stream_outlined, size: 18),
+                        labelText: 'Collection Banner URL',
+                        hintText:
+                            'https://storage.googleapis.com/... or paste collection banner URL',
+                        prefixIcon:
+                            const Icon(Icons.view_stream_outlined, size: 18),
                         suffixIcon: IconButton(
-                          tooltip: 'Upload strip banner to Krishi Bhandar Google Bucket',
-                          icon: const Icon(Icons.cloud_upload_outlined, color: Color(0xFF3B82F6), size: 20),
+                          tooltip:
+                              'Upload collection banner to Krishi Bhandar Google Bucket',
+                          icon: const Icon(Icons.cloud_upload_outlined,
+                              color: Color(0xFF3B82F6), size: 20),
                           onPressed: () async {
-                            final url = await ImageUploadHelper.pickAndUploadImage(
+                            final url =
+                                await ImageUploadHelper.pickAndUploadImage(
                               context: modalCtx,
-                              folder: 'strip_banners',
+                              folder: 'collection-strip',
                             );
-                            if (url != null) {
+                            if (url != null && modalCtx.mounted) {
                               setModalState(() {
                                 stripBannerController.text = url;
                               });
@@ -830,8 +1091,11 @@ class _CollectionsViewState extends State<CollectionsView>
                         ),
                         isDense: true,
                         filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        fillColor: isDark
+                            ? const Color(0xFF0B0F0D)
+                            : const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -840,10 +1104,14 @@ class _CollectionsViewState extends State<CollectionsView>
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                        color: isDark
+                            ? const Color(0xFF0B0F0D)
+                            : const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                          color: isDark
+                              ? const Color(0xFF222C27)
+                              : const Color(0xFFE2E8F0),
                         ),
                       ),
                       child: Column(
@@ -856,26 +1124,35 @@ class _CollectionsViewState extends State<CollectionsView>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Sub-Categories (${editableSubs.length})',
-                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                    'Sub-Collections (${editableSubs.length})',
+                                    style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700),
                                   ),
                                   Text(
-                                    'Configure sub-categories and items for this collection',
+                                    'Configure sub-collections and items for this collection',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
                                     ),
                                   ),
                                 ],
                               ),
                               ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
                                   minimumSize: Size.zero,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
-                                label: const Text('Add Sub-Category', style: TextStyle(fontSize: 11.5)),
+                                icon: const Icon(
+                                    Icons.add_photo_alternate_rounded,
+                                    size: 16),
+                                label: const Text('Add Sub-Collection',
+                                    style: TextStyle(fontSize: 11.5)),
                                 onPressed: () {
                                   _showAddEditSubCollectionDialog(
                                     parentContext: modalCtx,
@@ -892,35 +1169,45 @@ class _CollectionsViewState extends State<CollectionsView>
                           const SizedBox(height: 10),
                           if (editableSubs.isEmpty)
                             Text(
-                              'No sub-categories configured yet. Click "Add Sub-Category" above.',
+                              'No sub-collections configured yet. Click "Add Sub-Collection" above.',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontStyle: FontStyle.italic,
-                                color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                                color: isDark
+                                    ? const Color(0xFF64748B)
+                                    : const Color(0xFF94A3B8),
                               ),
                             )
                           else
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
-                              children: editableSubs.asMap().entries.map((entry) {
+                              children:
+                                  editableSubs.asMap().entries.map((entry) {
                                 final idx = entry.key;
                                 final sub = entry.value;
                                 return Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 5),
                                   decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                    color: isDark
+                                        ? const Color(0xFF141A17)
+                                        : Colors.white,
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                                      color: isDark
+                                          ? const Color(0xFF222C27)
+                                          : const Color(0xFFCBD5E1),
                                     ),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      if (sub.image != null && sub.image!.isNotEmpty) ...[
+                                      if (sub.image != null &&
+                                          sub.image!.isNotEmpty) ...[
                                         ClipRRect(
-                                          borderRadius: BorderRadius.circular(4),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
                                           child: ImagePreview(
                                             url: sub.image!,
                                             width: 24,
@@ -932,19 +1219,25 @@ class _CollectionsViewState extends State<CollectionsView>
                                         const SizedBox(width: 6),
                                       ],
                                       Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Text(
                                             sub.name,
-                                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                            style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700),
                                           ),
-                                          if (sub.count != null && sub.count!.isNotEmpty)
+                                          if (sub.count != null &&
+                                              sub.count!.isNotEmpty)
                                             Text(
                                               sub.count!,
                                               style: TextStyle(
                                                 fontSize: 9.5,
-                                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                                color: isDark
+                                                    ? const Color(0xFF94A3B8)
+                                                    : const Color(0xFF64748B),
                                               ),
                                             ),
                                         ],
@@ -970,7 +1263,9 @@ class _CollectionsViewState extends State<CollectionsView>
                                         },
                                         child: const Padding(
                                           padding: EdgeInsets.all(3),
-                                          child: Icon(Icons.edit, size: 14, color: Color(0xFF3B82F6)),
+                                          child: Icon(Icons.edit,
+                                              size: 14,
+                                              color: Color(0xFF3B82F6)),
                                         ),
                                       ),
                                       const SizedBox(width: 2),
@@ -983,7 +1278,9 @@ class _CollectionsViewState extends State<CollectionsView>
                                         },
                                         child: const Padding(
                                           padding: EdgeInsets.all(3),
-                                          child: Icon(Icons.close_rounded, size: 14, color: Color(0xFFEF4444)),
+                                          child: Icon(Icons.close_rounded,
+                                              size: 14,
+                                              color: Color(0xFFEF4444)),
                                         ),
                                       ),
                                     ],
@@ -1005,14 +1302,19 @@ class _CollectionsViewState extends State<CollectionsView>
                         hintText: 'Brief summary of this product group',
                         isDense: true,
                         filled: true,
-                        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        fillColor: isDark
+                            ? const Color(0xFF0B0F0D)
+                            : const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
                     const SizedBox(height: 10),
 
                     SwitchListTile(
-                      title: const Text('Active on Apps & Web', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      title: const Text('Active on Apps & Web',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
                       value: isActive,
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -1020,54 +1322,109 @@ class _CollectionsViewState extends State<CollectionsView>
                         setModalState(() => isActive = val);
                       },
                     ),
+                    SwitchListTile(
+                      title: const Text('Show in Collections section',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      subtitle: const Text(
+                          'When off, this collection can still be opened from a banner link.'),
+                      value: showInCollections,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      onChanged: (val) {
+                        setModalState(() => showInCollections = val);
+                      },
+                    ),
+                    if (saveError != null)
+                      Text(saveError!,
+                          style: TextStyle(
+                              color: Theme.of(modalCtx).colorScheme.error)),
                   ],
                 ),
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+              TextButton(
+                  onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel')),
               ElevatedButton.icon(
                 icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                onPressed: () {
-                  final name = nameController.text.trim();
-                  final slug = slugController.text.trim();
-                  if (name.isEmpty) return;
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final name = nameController.text.trim();
+                        final slug = slugController.text.trim();
+                        if (name.isEmpty) return;
 
-                  final priority = int.tryParse(priorityController.text.trim()) ?? 0;
+                        final priority =
+                            int.tryParse(priorityController.text.trim());
+                        if (priority == null || priority < 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'Priority must be a non-negative whole number.')));
+                          return;
+                        }
 
-                  if (existingCollection == null) {
-                    final newCol = CollectionModel(
-                      id: 'col_${DateTime.now().millisecondsSinceEpoch}',
-                      name: name,
-                      slug: slug.isNotEmpty ? slug : name.toLowerCase(),
-                      description: descController.text.trim(),
-                      bannerImage: bannerController.text.trim(),
-                      stripBanner: stripBannerController.text.trim(),
-                      bannerTitle: bannerTitleController.text.trim(),
-                      headingType: headingType,
-                      priority: priority,
-                      isActive: isActive,
-                      subCollections: editableSubs,
-                    );
-                    context.read<CollectionBloc>().add(AddCollectionEvent(newCol));
-                  } else {
-                    final updated = existingCollection.copyWith(
-                      name: name,
-                      slug: slug,
-                      description: descController.text.trim(),
-                      bannerImage: bannerController.text.trim(),
-                      stripBanner: stripBannerController.text.trim(),
-                      bannerTitle: bannerTitleController.text.trim(),
-                      headingType: headingType,
-                      priority: priority,
-                      isActive: isActive,
-                      subCollections: editableSubs,
-                    );
-                    context.read<CollectionBloc>().add(UpdateCollectionEvent(updated));
-                  }
-                  Navigator.of(ctx).pop();
-                },
-                label: Text(existingCollection == null ? 'Create Collection' : 'Save Changes'),
+                        final collection = CollectionModel(
+                          id: existingCollection?.id ?? '',
+                          name: name,
+                          slug: slug.isNotEmpty ? slug : name.toLowerCase(),
+                          description: descController.text.trim(),
+                          bannerImage: bannerController.text.trim(),
+                          stripBanner: stripBannerController.text.trim(),
+                          bannerTitle: bannerTitleController.text.trim(),
+                          headingType: headingType,
+                          priority: priority,
+                          isActive: isActive,
+                          showInCollections: showInCollections,
+                          version: existingCollection?.version,
+                          subCollections: editableSubs,
+                        );
+                        setModalState(() {
+                          saving = true;
+                          saveError = null;
+                        });
+                        try {
+                          if (existingCollection == null) {
+                            await bloc.repository
+                                .addCollection(collection.toJson());
+                          } else {
+                            await bloc.repository.updateCollection(
+                                collection.id, collection.toJson());
+                          }
+                          if (!bloc.isClosed) bloc.add(const LoadCollections());
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        } catch (error) {
+                          final apiError = error is ApiException ? error : null;
+                          final versionConflict = apiError?.statusCode == 409 &&
+                              (apiError?.code ==
+                                      'COLLECTION_VERSION_CONFLICT' ||
+                                  apiError?.code == 'VERSION_CONFLICT');
+                          if (versionConflict && !bloc.isClosed) {
+                            bloc.add(const LoadCollections());
+                          }
+                          final conflictMessage = switch (apiError?.code) {
+                            'SLUG_CONFLICT' =>
+                              'This collection or one of its subcollections already uses this slug. Choose a unique slug.',
+                            'COLLECTION_VERSION_CONFLICT' ||
+                            'VERSION_CONFLICT' =>
+                              'This collection changed elsewhere. Latest data has been reloaded; close and reopen it before saving again.',
+                            'SUBCOLLECTION_IN_USE' =>
+                              'This subcollection is used by products and cannot be removed.',
+                            _ => null,
+                          };
+                          if (modalCtx.mounted) {
+                            setModalState(() {
+                              saving = false;
+                              saveError = conflictMessage ??
+                                  (apiError?.message ?? error.toString());
+                            });
+                          }
+                        }
+                      },
+                label: Text(existingCollection == null
+                    ? 'Create Collection'
+                    : 'Save Changes'),
               ),
             ],
           );
@@ -1083,9 +1440,12 @@ class _CollectionsViewState extends State<CollectionsView>
         title: const Text('Delete Collection?'),
         content: Text('Are you sure you want to delete "${col.name}"?'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFEF4444)),
             onPressed: () {
               context.read<CollectionBloc>().add(DeleteCollectionEvent(col.id));
               Navigator.of(ctx).pop();
@@ -1101,6 +1461,7 @@ class _CollectionsViewState extends State<CollectionsView>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return BlocBuilder<ThemeBloc, ThemeState>(
@@ -1109,622 +1470,782 @@ class _CollectionsViewState extends State<CollectionsView>
           builder: (context, productState) {
             return BlocBuilder<CollectionBloc, CollectionState>(
               builder: (context, collectionState) {
-            final collections = collectionState.collections;
-            final query = _searchController.text.toLowerCase().trim();
-            final filtered = collections.where((c) {
-              if (query.isEmpty) return true;
-              return c.name.toLowerCase().contains(query) ||
-                  c.slug.toLowerCase().contains(query) ||
-                  c.description.toLowerCase().contains(query);
-            }).toList();
+                final collections = collectionState.collections;
+                final query = _searchController.text.toLowerCase().trim();
+                final filtered = collections.where((c) {
+                  final matchesQuery = query.isEmpty ||
+                      c.name.toLowerCase().contains(query) ||
+                      c.slug.toLowerCase().contains(query) ||
+                      c.description.toLowerCase().contains(query);
+                  final matchesStatus = _statusFilter.isEmpty ||
+                      (_statusFilter == 'active' && c.isActive) ||
+                      (_statusFilter == 'inactive' && !c.isActive);
+                  return matchesQuery && matchesStatus;
+                }).toList();
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.all(widget.isEmbedded ? 16 : 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 0. Harmony Purpose Banner
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF7C3AED).withValues(alpha: isDark ? 0.12 : 0.06),
-                      borderRadius: BorderRadius.circular(themeState.borderRadius),
-                      border: Border.all(
-                        color: const Color(0xFF7C3AED).withValues(alpha: 0.25),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF7C3AED).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isMobile = constraints.maxWidth < 700;
+
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.all(
+                          widget.isEmbedded ? (isMobile ? 12 : 16) : 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildCollectionHeader(
+                            context: context,
+                            isMobile: isMobile,
+                            isDark: isDark,
+                            totalCollections: collections.length,
                           ),
-                          child: const Icon(Icons.collections_bookmark_rounded, size: 18, color: Color(0xFF7C3AED)),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Curated Collections & Crop Sub-Categories',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF7C3AED)),
+                          const SizedBox(height: 14),
+                          if (collectionState.status ==
+                              CollectionStatus.failure)
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444)
+                                    .withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    color: const Color(0xFFEF4444)
+                                        .withValues(alpha: 0.35)),
                               ),
-                              Text(
-                                'Powers "Shop By Crop" circular grid and seasonal home shelves. Click "Manage Products" on any card or sub-category to bulk assign products.',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                              child: Row(children: [
+                                Expanded(
+                                    child: Text(
+                                        collectionState.errorMessage ??
+                                            'Could not load collections.',
+                                        style: const TextStyle(
+                                            color: Color(0xFFEF4444)))),
+                                TextButton(
+                                    onPressed: () => context
+                                        .read<CollectionBloc>()
+                                        .add(const LoadCollections()),
+                                    child: const Text('Retry')),
+                              ]),
+                            ),
+                          _buildCollectionFilterToolbar(
+                            context: context,
+                            isMobile: isMobile,
+                            isDark: isDark,
+                            scheme: scheme,
+                            filteredCount: filtered.length,
+                            totalCount: collections.length,
+                          ),
+                          const SizedBox(height: 14),
+                          if (collectionState.isLoading)
+                            LayoutBuilder(builder: (context, c) {
+                              const gap = 14.0;
+                              final cols = ((c.maxWidth + gap) / 300)
+                                  .floor()
+                                  .clamp(1, 4);
+                              final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                              return Wrap(
+                                spacing: gap,
+                                runSpacing: gap,
+                                children: List.generate(
+                                  cols * 2,
+                                  (_) => SizedBox(
+                                    width: w,
+                                    child: CategoryCardSkeleton(
+                                      borderRadius: themeState.borderRadius,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            })
+                          else if (filtered.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 42, horizontal: 16),
+                              decoration: BoxDecoration(
+                                color: scheme.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color:
+                                      theme.dividerColor.withValues(alpha: .16),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton.icon(
-                          onPressed: () => _showAddEditCollectionModal(),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF7C3AED),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            elevation: 0,
-                          ),
-                          icon: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text('Add Collection', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Action & Search Bar
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Search collections by title or slug...',
-                              prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                              suffixIcon: _searchController.text.isNotEmpty
-                                   ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
-                                      onPressed: () => setState(() => _searchController.clear()),
-                                    )
-                                   : null,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.collections_bookmark_outlined,
+                                    size: 42,
+                                    color: scheme.onSurfaceVariant
+                                        .withValues(alpha: .55),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    collections.isEmpty
+                                        ? 'No Collections Found'
+                                        : 'No collections match your filters',
+                                    style: theme.textTheme.titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Create promotional groups or crop shelves for your store.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            LayoutBuilder(
+                              builder: (context, gridConstraints) {
+                                const gap = 14.0;
+                                final columns =
+                                    ((gridConstraints.maxWidth + gap) / 310)
+                                        .floor()
+                                        .clamp(1, 4);
+                                final rows = <Widget>[];
+                                for (var i = 0;
+                                    i < filtered.length;
+                                    i += columns) {
+                                  final slice =
+                                      filtered.skip(i).take(columns).toList();
+                                  if (rows.isNotEmpty) {
+                                    rows.add(const SizedBox(height: gap));
+                                  }
+                                  rows.add(IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: List.generate(columns, (j) {
+                                        if (j >= slice.length) {
+                                          return const Expanded(
+                                              child: SizedBox.shrink());
+                                        }
+                                        final col = slice[j];
+                                        return Expanded(
+                                          child: Padding(
+                                            padding: EdgeInsets.only(
+                                                left: j == 0 ? 0 : gap),
+                                            child: _buildCollectionCard(
+                                              context: context,
+                                              col: col,
+                                              isDark: isDark,
+                                              scheme: scheme,
+                                              primary: themeState
+                                                  .currentPalette.primary,
+                                            ),
+                                          ),
+                                        );
+                                      }),
+                                    ),
+                                  ));
+                                }
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: rows,
+                                );
+                              },
                             ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  if (filtered.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(40),
-                      alignment: Alignment.center,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.collections_bookmark_outlined,
-                            size: 48,
-                            color: isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No Collections Found',
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Create promotional groups like Buy 1 Get 1 or Season Specials',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF64748B),
-                            ),
-                          ),
                         ],
                       ),
-                    )
-                  else
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final double width = constraints.maxWidth;
-                        int crossAxisCount = 4;
-                        if (width < 600) {
-                          crossAxisCount = 1;
-                        } else if (width < 900) {
-                          crossAxisCount = 2;
-                        } else if (width < 1250) {
-                          crossAxisCount = 3;
-                        }
-
-                        final itemWidth = (width - ((crossAxisCount - 1) * 14)) / crossAxisCount;
-
-                        if (collectionState.isLoading) {
-                          return Wrap(
-                            spacing: 14,
-                            runSpacing: 14,
-                            children: List.generate(
-                              8,
-                              (index) => SizedBox(
-                                width: itemWidth,
-                                child: CategoryCardSkeleton(borderRadius: themeState.borderRadius),
-                              ),
-                            ),
-                          );
-                        }
-
-                        final allProducts = productState.allProducts;
-
-                        return Wrap(
-                          spacing: 14,
-                          runSpacing: 14,
-                          children: filtered.map((col) {
-                            final colProductCount = allProducts.where((p) {
-                              final matchCol = p.collectionIds.contains(col.id) ||
-                                  p.collectionIds.contains(col.slug) ||
-                                  p.assignedCollections.contains(col.id) ||
-                                  p.assignedCollections.contains(col.slug) ||
-                                  p.assignedCollections.any((c) => c.toLowerCase() == col.name.toLowerCase());
-                              if (matchCol) return true;
-                              if ((col.slug == 'buy-1-get-1' || col.slug == 'bogo' || col.name.toLowerCase().contains('buy 1 get 1')) && p.buy1get1) {
-                                return true;
-                              }
-                              return p.tags.any((t) => t.toLowerCase() == col.slug.toLowerCase() || t.toLowerCase() == col.name.toLowerCase());
-                            }).length;
-
-                            final topImage = col.bannerImage.isNotEmpty ? col.bannerImage : (col.stripBanner ?? '');
-                            final hasOnlyStrip = col.bannerImage.isEmpty && (col.stripBanner != null && col.stripBanner!.isNotEmpty);
-
-                            return SizedBox(
-                              width: itemWidth,
-                              child: Card(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Banner Image / Strip Banner Header
-                                    Stack(
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.vertical(
-                                            top: Radius.circular(themeState.borderRadius),
-                                          ),
-                                          child: topImage.isNotEmpty
-                                              ? ImagePreview(
-                                                  url: topImage,
-                                                  width: double.infinity,
-                                                  height: hasOnlyStrip ? 65 : 105,
-                                                  borderRadius: 0,
-                                                  fit: BoxFit.cover,
-                                                  enableEnlarge: true,
-                                                )
-                                              : Container(
-                                                  height: 70,
-                                                  width: double.infinity,
-                                                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                                                  child: Center(
-                                                    child: Icon(
-                                                      Icons.collections_bookmark_outlined,
-                                                      size: 28,
-                                                      color: isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8),
-                                                    ),
-                                                  ),
-                                                ),
-                                        ),
-                                        Positioned(
-                                          top: 8,
-                                          left: 8,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.black.withValues(alpha: 0.75),
-                                                  borderRadius: BorderRadius.circular(4),
-                                                ),
-                                                child: Text(
-                                                  'PRIORITY: ${col.priority}',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                                                decoration: BoxDecoration(
-                                                  color: col.headingType == 'strip_banner'
-                                                      ? const Color(0xFF3B82F6).withValues(alpha: 0.9)
-                                                      : (col.headingType == 'text'
-                                                          ? const Color(0xFF8B5CF6).withValues(alpha: 0.9)
-                                                          : const Color(0xFF10B981).withValues(alpha: 0.9)),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  col.headingType == 'strip_banner'
-                                                      ? 'STRIP BANNER'
-                                                      : (col.headingType == 'text' ? 'TEXT' : 'HYBRID'),
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 8.5,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Positioned(
-                                          top: 8,
-                                          right: 8,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFF10B981).withValues(alpha: 0.92),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  '$colProductCount Products',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              col.isActive
-                                                  ? StatusBadge.success('ACTIVE')
-                                                  : StatusBadge.neutral('INACTIVE'),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-
-                                    Padding(
-                                      padding: const EdgeInsets.all(16),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  col.name,
-                                                  style: theme.textTheme.titleSmall?.copyWith(
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 15,
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                              Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  IconButton(
-                                                    icon: const Icon(Icons.playlist_add_check_circle_rounded, size: 19, color: Color(0xFF10B981)),
-                                                    tooltip: 'Manage Products ()',
-                                                    onPressed: () {
-                                                      _showManageProductsDialog(
-                                                        parentContext: context,
-                                                        targetTitle: col.name,
-                                                        targetTagOrSlug: col.slug.isNotEmpty ? col.slug : col.name,
-                                                        matchKeys: [col.id, col.slug, col.name],
-                                                      );
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(Icons.edit_outlined, size: 18),
-                                                    tooltip: 'Edit Collection',
-                                                    onPressed: () =>
-                                                        _showAddEditCollectionModal(existingCollection: col),
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(Icons.delete_outline,
-                                                        size: 18, color: Color(0xFFEF4444)),
-                                                    tooltip: 'Delete Collection',
-                                                    onPressed: () => _confirmDeleteCollection(col),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'slug: ${col.slug}',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontFamily: 'monospace',
-                                              color: themeState.currentPalette.primary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          if (col.bannerTitle.isNotEmpty) ...[
-                                            const SizedBox(height: 6),
-                                            Row(
-                                              children: [
-                                                const Icon(Icons.title_rounded, size: 14, color: Color(0xFF8B5CF6)),
-                                                const SizedBox(width: 4),
-                                                Expanded(
-                                                  child: Text(
-                                                    col.bannerTitle,
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight: FontWeight.w600,
-                                                      color: Color(0xFF8B5CF6),
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                          if (col.description.isNotEmpty) ...[
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              col.description,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: isDark
-                                                    ? const Color(0xFF94A3B8)
-                                                    : const Color(0xFF64748B),
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ],
-                                          if (col.stripBanner != null && col.stripBanner!.isNotEmpty && col.bannerImage.isNotEmpty) ...[
-                                            const SizedBox(height: 10),
-                                            Container(
-                                              height: 48,
-                                              width: double.infinity,
-                                              decoration: BoxDecoration(
-                                                borderRadius: BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                                ),
-                                              ),
-                                              clipBehavior: Clip.antiAlias,
-                                              child: ImagePreview(
-                                                url: col.stripBanner!,
-                                                width: double.infinity,
-                                                height: 48,
-                                                fit: BoxFit.cover,
-                                                enableEnlarge: true,
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 12),
-                                          const Divider(height: 1),
-                                          const SizedBox(height: 10),
-                                          Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Text(
-                                                'Sub-Categories (${col.subCollections.length})',
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
-                                              InkWell(
-                                                onTap: () {
-                                                  _showAddEditSubCollectionDialog(
-                                                    parentContext: context,
-                                                    onSave: (newSub) {
-                                                      final updatedList = [...col.subCollections, newSub];
-                                                      context.read<CollectionBloc>().add(
-                                                            UpdateCollectionEvent(col.copyWith(subCollections: updatedList)),
-                                                          );
-                                                    },
-                                                  );
-                                                },
-                                                child: Text(
-                                                  '+ Add Sub-Category',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: themeState.currentPalette.primary,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 8),
-                                          if (col.subCollections.isEmpty)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                              decoration: BoxDecoration(
-                                                color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                                                borderRadius: BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                                ),
-                                              ),
-                                              child: Text(
-                                                'No sub-categories defined. Click "+ Add Sub-Category" to configure.',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                                ),
-                                              ),
-                                            )
-                                          else
-                                            Wrap(
-                                              spacing: 6,
-                                              runSpacing: 6,
-                                              children: col.subCollections.asMap().entries.map((entry) {
-                                                final subIdx = entry.key;
-                                                final sub = entry.value;
-                                                final isSpecial = sub.name.toLowerCase().contains('buy') || sub.name.toLowerCase().contains('crop');
-
-                                                final liveSubCount = allProducts.where((p) {
-                                                  final matchSub = p.subCollectionIds.contains(sub.id) ||
-                                                      p.subCollectionIds.contains(sub.slug) ||
-                                                      p.assignedCollections.contains(sub.id) ||
-                                                      p.assignedCollections.contains(sub.slug) ||
-                                                      p.assignedCollections.any((c) => c.toLowerCase() == sub.name.toLowerCase());
-                                                  if (matchSub) return true;
-                                                  final matchTag = p.tags.any((t) => t.toLowerCase() == sub.slug.toLowerCase() || t.toLowerCase() == sub.name.toLowerCase());
-                                                  if (matchTag) return true;
-                                                  final matchTitle = p.title.toLowerCase().contains(sub.name.toLowerCase()) ||
-                                                      (p.description?.toLowerCase().contains(sub.name.toLowerCase()) ?? false);
-                                                  return matchTitle;
-                                                }).length;
-
-                                                final displaySubCount = (sub.count != null && sub.count!.isNotEmpty)
-                                                    ? sub.count!
-                                                    : '$liveSubCount Products';
-
-                                                return InkWell(
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  onTap: () {
-                                                    _showAddEditSubCollectionDialog(
-                                                      parentContext: context,
-                                                      existingSub: sub,
-                                                      onDelete: () {
-                                                        final updatedSubs = List<SubCollectionModel>.from(col.subCollections);
-                                                        updatedSubs.removeAt(subIdx);
-                                                        context.read<CollectionBloc>().add(
-                                                              UpdateCollectionEvent(col.copyWith(subCollections: updatedSubs)),
-                                                            );
-                                                      },
-                                                      onSave: (updatedSub) {
-                                                        final updatedSubs = List<SubCollectionModel>.from(col.subCollections);
-                                                        updatedSubs[subIdx] = updatedSub;
-                                                        context.read<CollectionBloc>().add(
-                                                              UpdateCollectionEvent(col.copyWith(subCollections: updatedSubs)),
-                                                            );
-                                                      },
-                                                    );
-                                                  },
-                                                  child: Container(
-                                                    padding: const EdgeInsets.symmetric(
-                                                        horizontal: 8, vertical: 5),
-                                                    decoration: BoxDecoration(
-                                                      color: isSpecial
-                                                          ? const Color(0xFF8B5CF6).withValues(alpha: 0.12)
-                                                          : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9)),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      border: Border.all(
-                                                        color: isSpecial
-                                                            ? const Color(0xFF8B5CF6).withValues(alpha: 0.35)
-                                                            : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                                                      ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: [
-                                                        if (sub.image != null && sub.image!.isNotEmpty) ...[
-                                                          ClipRRect(
-                                                            borderRadius: BorderRadius.circular(4),
-                                                            child: ImagePreview(
-                                                              url: sub.image!,
-                                                              width: 22,
-                                                              height: 22,
-                                                              fit: BoxFit.cover,
-                                                              enableEnlarge: true,
-                                                            ),
-                                                          ),
-                                                          const SizedBox(width: 5),
-                                                        ] else ...[
-                                                          Icon(
-                                                            isSpecial ? Icons.auto_awesome_rounded : Icons.eco_rounded,
-                                                            size: 12,
-                                                            color: isSpecial ? const Color(0xFF8B5CF6) : const Color(0xFF10B981),
-                                                          ),
-                                                          const SizedBox(width: 4),
-                                                        ],
-                                                        Column(
-                                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                                          mainAxisSize: MainAxisSize.min,
-                                                          children: [
-                                                            Text(
-                                                              sub.name,
-                                                              style: TextStyle(
-                                                                fontSize: 11,
-                                                                fontWeight: FontWeight.w600,
-                                                                color: isSpecial
-                                                                    ? const Color(0xFF8B5CF6)
-                                                                    : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
-                                                              ),
-                                                            ),
-                                                            Text(
-                                                              displaySubCount,
-                                                              style: TextStyle(
-                                                                fontSize: 9,
-                                                                fontWeight: FontWeight.w500,
-                                                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                        const SizedBox(width: 4),
-                                                        InkWell(
-                                                          onTap: () {
-                                                            _showManageProductsDialog(
-                                                              parentContext: context,
-                                                              targetTitle: '${col.name} > ${sub.name}',
-                                                              targetTagOrSlug: sub.slug.isNotEmpty ? sub.slug : sub.name,
-                                                              matchKeys: [sub.id ?? '', sub.slug, sub.name],
-                                                            );
-                                                          },
-                                                          child: const Padding(
-                                                            padding: EdgeInsets.symmetric(horizontal: 2),
-                                                            child: Tooltip(
-                                                              message: 'Manage Products for this Sub-Category',
-                                                              child: Icon(Icons.playlist_add_check_rounded, size: 14, color: Color(0xFF10B981)),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        const Icon(Icons.edit_outlined, size: 12, color: Color(0xFF94A3B8)),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                );
-                                              }).toList(),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            );
+                    );
+                  },
+                );
               },
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildCollectionHeader({
+    required BuildContext context,
+    required bool isMobile,
+    required bool isDark,
+    required int totalCollections,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    const accent = Color(0xFF7C3AED);
+    final titleBlock = Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: isDark ? .22 : .12),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: accent.withValues(alpha: .3)),
+          ),
+          child: const Icon(Icons.collections_bookmark_rounded,
+              size: 20, color: accent),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Curated Collections & Sub-Collections',
+                style: TextStyle(
+                  fontSize: isMobile ? 15.5 : 17.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '$totalCollections collections · Manage crop shelves, banners & product assignments',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final addButton = FilledButton.icon(
+      onPressed: () => _showAddEditCollectionModal(),
+      style: FilledButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: const Icon(Icons.add_rounded, size: 18),
+      label: const Text(
+        'Add Collection',
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+    );
+
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              accent.withValues(alpha: isDark ? .14 : .07),
+              scheme.surface,
+            ),
+            scheme.surface,
+          ],
+        ),
+        border: Border.all(color: accent.withValues(alpha: .24)),
+      ),
+      child: isMobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                titleBlock,
+                const SizedBox(height: 12),
+                addButton,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: titleBlock),
+                const SizedBox(width: 14),
+                addButton,
+              ],
+            ),
+    );
+  }
+
+  Widget _buildCollectionFilterToolbar({
+    required BuildContext context,
+    required bool isMobile,
+    required bool isDark,
+    required ColorScheme scheme,
+    required int filteredCount,
+    required int totalCount,
+  }) {
+    final theme = Theme.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: .22)),
+    );
+    final focusedBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: scheme.primary, width: 1.4),
+    );
+    InputDecoration inputDec({
+      required String hint,
+      required IconData icon,
+      Widget? suffix,
+    }) =>
+        InputDecoration(
+          hintText: hint,
+          hintStyle: TextStyle(
+            fontSize: 12.5,
+            color: scheme.onSurfaceVariant.withValues(alpha: .8),
+          ),
+          isDense: true,
+          filled: true,
+          fillColor: scheme.surface,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+          prefixIcon: Icon(icon, size: 17, color: scheme.onSurfaceVariant),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 38, minHeight: 38),
+          suffixIcon: suffix,
+          border: border,
+          enabledBorder: border,
+          focusedBorder: focusedBorder,
+        );
+
+    final hasFilters =
+        _searchController.text.trim().isNotEmpty || _statusFilter.isNotEmpty;
+
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 10 : 12),
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: isDark ? .04 : .025),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .16)),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: isMobile ? double.infinity : 300,
+            child: TextField(
+              controller: _searchController,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: scheme.onSurface,
+              ),
+              onChanged: (_) => setState(() {}),
+              decoration: inputDec(
+                hint: 'Search collections by title or slug...',
+                icon: Icons.search_rounded,
+                suffix: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        onPressed: () =>
+                            setState(() => _searchController.clear()),
+                      ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: isMobile ? double.infinity : 185,
+            child: DropdownButtonFormField<String>(
+              initialValue: _statusFilter,
+              isExpanded: true,
+              icon: Icon(Icons.keyboard_arrow_down_rounded,
+                  size: 18, color: scheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
+              decoration: inputDec(
+                hint: 'All Statuses',
+                icon: Icons.filter_list_rounded,
+              ),
+              items: const [
+                DropdownMenuItem(value: '', child: Text('All Statuses')),
+                DropdownMenuItem(value: 'active', child: Text('Active Only')),
+                DropdownMenuItem(
+                    value: 'inactive', child: Text('Inactive Only')),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _statusFilter = v);
+              },
+            ),
+          ),
+          if (hasFilters)
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _searchController.clear();
+                _statusFilter = '';
+              }),
+              icon: const Icon(Icons.restart_alt_rounded, size: 16),
+              label: const Text('Reset'),
+            ),
+          Text(
+            'Showing $filteredCount of $totalCount',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCollectionCard({
+    required BuildContext context,
+    required CollectionModel col,
+    required bool isDark,
+    required ColorScheme scheme,
+    required Color primary,
+  }) {
+    final theme = Theme.of(context);
+    final topImage =
+        col.bannerImage.isNotEmpty ? col.bannerImage : (col.stripBanner ?? '');
+    final activeColor =
+        col.isActive ? const Color(0xFF16834B) : scheme.onSurfaceVariant;
+    final headingLabel = col.headingType == 'strip_banner'
+        ? 'Strip'
+        : (col.headingType == 'text' ? 'Text' : 'Hybrid');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .18)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 108,
+            color: scheme.onSurface.withValues(alpha: isDark ? .06 : .04),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (topImage.isNotEmpty)
+                  ImagePreview(
+                    url: topImage,
+                    width: double.infinity,
+                    height: 108,
+                    borderRadius: 0,
+                    fit: BoxFit.cover,
+                    enableEnlarge: true,
+                    title: col.name,
+                  )
+                else
+                  Center(
+                    child: Icon(
+                      Icons.collections_bookmark_outlined,
+                      size: 28,
+                      color: scheme.onSurfaceVariant.withValues(alpha: .55),
+                    ),
+                  ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: scheme.surface.withValues(alpha: .92),
+                      borderRadius: BorderRadius.circular(12),
+                      border:
+                          Border.all(color: activeColor.withValues(alpha: .45)),
+                    ),
+                    child: Text(
+                      col.isActive ? 'Active' : 'Inactive',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark && col.isActive
+                            ? const Color(0xFF34D399)
+                            : activeColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    col.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '/${col.slug}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (col.description.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      col.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: scheme.onSurfaceVariant.withValues(alpha: .85),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _CollectionMetaPill(
+                        icon: Icons.inventory_2_outlined,
+                        label: '${col.productsCount} products',
+                      ),
+                      _CollectionMetaPill(
+                        icon: Icons.low_priority_rounded,
+                        label: 'Priority ${col.priority}',
+                      ),
+                      _CollectionMetaPill(
+                        icon: Icons.view_compact_outlined,
+                        label: headingLabel,
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: 12),
+                  Divider(
+                    height: 1,
+                    color: theme.dividerColor.withValues(alpha: .14),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        'Sub-Collections (${col.subCollections.length})',
+                        style: const TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                      InkWell(
+                        onTap: () {
+                          _showAddEditSubCollectionDialog(
+                            parentContext: context,
+                            onSave: (newSub) {
+                              final updatedList = [
+                                ...col.subCollections,
+                                newSub
+                              ];
+                              context.read<CollectionBloc>().add(
+                                    UpdateCollectionEvent(col.copyWith(
+                                        subCollections: updatedList)),
+                                  );
+                            },
+                          );
+                        },
+                        child: Text(
+                          '+ Add Sub-Collection',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (col.subCollections.isEmpty)
+                    Text(
+                      'No sub-collections yet.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant.withValues(alpha: .75),
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: col.subCollections.asMap().entries.map((entry) {
+                        final subIdx = entry.key;
+                        final sub = entry.value;
+                        final displaySubCount =
+                            (sub.count != null && sub.count!.isNotEmpty)
+                                ? sub.count!
+                                : '${sub.productsCount} items';
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            _showAddEditSubCollectionDialog(
+                              parentContext: context,
+                              existingSub: sub,
+                              onDelete: () {
+                                final updatedSubs =
+                                    List<SubCollectionModel>.from(
+                                        col.subCollections);
+                                updatedSubs.removeAt(subIdx);
+                                context.read<CollectionBloc>().add(
+                                      UpdateCollectionEvent(col.copyWith(
+                                          subCollections: updatedSubs)),
+                                    );
+                              },
+                              onSave: (updatedSub) {
+                                final updatedSubs =
+                                    List<SubCollectionModel>.from(
+                                        col.subCollections);
+                                updatedSubs[subIdx] = updatedSub;
+                                context.read<CollectionBloc>().add(
+                                      UpdateCollectionEvent(col.copyWith(
+                                          subCollections: updatedSubs)),
+                                    );
+                              },
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: scheme.onSurface.withValues(alpha: .05),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                  color: theme.dividerColor
+                                      .withValues(alpha: .18)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${sub.name} · $displaySubCount',
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                                if (sub.id != null) ...[
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: () {
+                                      _showManageProductsDialog(
+                                        parentContext: context,
+                                        targetTitle:
+                                            '${col.name} > ${sub.name}',
+                                        collectionId: sub.id!,
+                                      );
+                                    },
+                                    child: const Icon(
+                                      Icons.playlist_add_check_rounded,
+                                      size: 14,
+                                      color: Color(0xFF10B981),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Divider(
+            height: 1,
+            color: theme.dividerColor.withValues(alpha: .14),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () {
+                        _showManageProductsDialog(
+                          parentContext: context,
+                          targetTitle: col.name,
+                          collectionId: col.id,
+                        );
+                      },
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      child: const Text(
+                        'Manage products',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  tooltip: 'Edit Collection',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      _showAddEditCollectionModal(existingCollection: col),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline,
+                      size: 18, color: Color(0xFFEF4444)),
+                  tooltip: 'Delete Collection',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _confirmDeleteCollection(col),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CollectionMetaPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _CollectionMetaPill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: .05),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

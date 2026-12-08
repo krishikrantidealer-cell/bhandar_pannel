@@ -40,8 +40,8 @@ class _CustomizationViewState extends State<CustomizationView> {
     _brandNameController = TextEditingController(text: themeState.brandName);
     _taglineController = TextEditingController(text: themeState.tagline);
     _apiUrlController = TextEditingController(text: themeState.apiBaseUrl);
-    _jsonConfigController =
-        TextEditingController(text: context.read<ThemeBloc>().exportConfigJson());
+    _jsonConfigController = TextEditingController(
+        text: context.read<ThemeBloc>().exportConfigJson());
   }
 
   @override
@@ -78,14 +78,17 @@ class _CustomizationViewState extends State<CustomizationView> {
                     children: [
                       Text(
                         'Theme & White-Label Customization Studio',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Live adjust color schemes, typography, layout density, branding, and backend API endpoints',
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
@@ -98,7 +101,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                       _apiUrlController.text = AppConfig.defaultApiBaseUrl;
                       _syncJsonExport();
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Reset to default configurations')),
+                        const SnackBar(
+                            content: Text('Reset to default configurations')),
                       );
                     },
                     icon: const Icon(Icons.restart_alt_rounded, size: 18),
@@ -118,12 +122,13 @@ class _CustomizationViewState extends State<CustomizationView> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.palette_outlined, size: 20, color: Color(0xFF10B981)),
+                          const Icon(Icons.palette_outlined,
+                              size: 20, color: Color(0xFF10B981)),
                           const SizedBox(width: 8),
                           Text(
                             'Color Palette & Theme Mode',
-                            style:
-                                theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -175,7 +180,9 @@ class _CustomizationViewState extends State<CustomizationView> {
 
                           return InkWell(
                             onTap: () {
-                              context.read<ThemeBloc>().add(ChangePalette(palette.id));
+                              context
+                                  .read<ThemeBloc>()
+                                  .add(ChangePalette(palette.id));
                               _syncJsonExport();
                             },
                             borderRadius: BorderRadius.circular(12),
@@ -183,7 +190,9 @@ class _CustomizationViewState extends State<CustomizationView> {
                               width: 220,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                                color: isDark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF8FAFC),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: isSelected
@@ -235,7 +244,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                                   Text(
                                     palette.name,
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700, fontSize: 13),
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
@@ -276,8 +286,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                           const SizedBox(width: 8),
                           Text(
                             'Typography & Layout Ergonomics',
-                            style:
-                                theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -289,7 +299,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                           const SizedBox(
                               width: 140,
                               child: Text('Font Family:',
-                                  style: TextStyle(fontWeight: FontWeight.w600))),
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w600))),
                           ...AppFontFamily.values.map((f) {
                             final isSelected = themeState.fontFamily == f;
                             return Padding(
@@ -299,7 +310,9 @@ class _CustomizationViewState extends State<CustomizationView> {
                                 selected: isSelected,
                                 onSelected: (selected) {
                                   if (selected) {
-                                    context.read<ThemeBloc>().add(ChangeFontFamily(f));
+                                    context
+                                        .read<ThemeBloc>()
+                                        .add(ChangeFontFamily(f));
                                     _syncJsonExport();
                                   }
                                 },
@@ -317,7 +330,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                           const SizedBox(
                               width: 140,
                               child: Text('UI Density:',
-                                  style: TextStyle(fontWeight: FontWeight.w600))),
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w600))),
                           ...AppDensity.values.map((d) {
                             final isSelected = themeState.density == d;
                             return Padding(
@@ -327,7 +341,9 @@ class _CustomizationViewState extends State<CustomizationView> {
                                 selected: isSelected,
                                 onSelected: (selected) {
                                   if (selected) {
-                                    context.read<ThemeBloc>().add(ChangeDensity(d));
+                                    context
+                                        .read<ThemeBloc>()
+                                        .add(ChangeDensity(d));
                                     _syncJsonExport();
                                   }
                                 },
@@ -346,7 +362,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                             width: 140,
                             child: Text(
                               'Corner Radius: ${themeState.borderRadius.toInt()}px',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
                             ),
                           ),
                           Expanded(
@@ -357,7 +374,9 @@ class _CustomizationViewState extends State<CustomizationView> {
                               divisions: 10,
                               label: '${themeState.borderRadius.toInt()}px',
                               onChanged: (val) {
-                                context.read<ThemeBloc>().add(ChangeBorderRadius(val));
+                                context
+                                    .read<ThemeBloc>()
+                                    .add(ChangeBorderRadius(val));
                                 _syncJsonExport();
                               },
                             ),
@@ -380,12 +399,13 @@ class _CustomizationViewState extends State<CustomizationView> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.business_rounded, size: 20, color: Color(0xFFF59E0B)),
+                          const Icon(Icons.business_rounded,
+                              size: 20, color: Color(0xFFF59E0B)),
                           const SizedBox(width: 8),
                           Text(
                             'White-Label Branding & API Connectivity',
-                            style:
-                                theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -424,7 +444,8 @@ class _CustomizationViewState extends State<CustomizationView> {
                               onChanged: (val) {
                                 context.read<ThemeBloc>().add(
                                       ChangeBranding(
-                                        brandName: _brandNameController.text.trim(),
+                                        brandName:
+                                            _brandNameController.text.trim(),
                                         tagline: val.trim(),
                                       ),
                                     );
@@ -456,16 +477,31 @@ class _CustomizationViewState extends State<CustomizationView> {
                             onPressed: () {
                               final newUrl = _apiUrlController.text.trim();
                               if (newUrl.isNotEmpty) {
-                                context.read<ThemeBloc>().add(ChangeApiBaseUrl(newUrl));
-                                context.read<DashboardBloc>().add(const LoadDashboardData());
-                                context.read<ProductBloc>().add(const LoadProducts());
-                                context.read<CategoryBloc>().add(const LoadCategories());
-                                context.read<OrderBloc>().add(const LoadOrders());
-                                context.read<BannerBloc>().add(const LoadBanners());
-                                context.read<CouponBloc>().add(const LoadCoupons());
+                                context
+                                    .read<ThemeBloc>()
+                                    .add(ChangeApiBaseUrl(newUrl));
+                                context
+                                    .read<DashboardBloc>()
+                                    .add(const LoadDashboardData());
+                                context
+                                    .read<ProductBloc>()
+                                    .add(const LoadProducts());
+                                context
+                                    .read<CategoryBloc>()
+                                    .add(const LoadCategories());
+                                context
+                                    .read<OrderBloc>()
+                                    .add(const LoadOrders());
+                                context
+                                    .read<BannerBloc>()
+                                    .add(const LoadBanners());
+                                context
+                                    .read<CouponBloc>()
+                                    .add(const LoadCoupons());
                                 _syncJsonExport();
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Connected to: $newUrl')),
+                                  SnackBar(
+                                      content: Text('Connected to: $newUrl')),
                                 );
                               }
                             },
@@ -481,20 +517,23 @@ class _CustomizationViewState extends State<CustomizationView> {
                           ActionChip(
                             label: const Text('Use Cloud Run Production'),
                             onPressed: () {
-                              _apiUrlController.text = AppConfig.defaultApiBaseUrl;
-                              context
-                                  .read<ThemeBloc>()
-                                  .add(const ChangeApiBaseUrl(AppConfig.defaultApiBaseUrl));
+                              _apiUrlController.text =
+                                  AppConfig.defaultApiBaseUrl;
+                              context.read<ThemeBloc>().add(
+                                  const ChangeApiBaseUrl(
+                                      AppConfig.defaultApiBaseUrl));
                               _syncJsonExport();
                             },
                           ),
                           ActionChip(
-                            label: const Text('Use Localhost (Port 8000)'),
+                            label:
+                                const Text('Use Localhost (Backend Port 8080)'),
                             onPressed: () {
-                              _apiUrlController.text = AppConfig.localApiBaseUrl;
-                              context
-                                  .read<ThemeBloc>()
-                                  .add(const ChangeApiBaseUrl(AppConfig.localApiBaseUrl));
+                              _apiUrlController.text =
+                                  AppConfig.localApiBaseUrl;
+                              context.read<ThemeBloc>().add(
+                                  const ChangeApiBaseUrl(
+                                      AppConfig.localApiBaseUrl));
                               _syncJsonExport();
                             },
                           ),
@@ -516,12 +555,13 @@ class _CustomizationViewState extends State<CustomizationView> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.code_rounded, size: 20, color: Color(0xFF8B5CF6)),
+                          const Icon(Icons.code_rounded,
+                              size: 20, color: Color(0xFF8B5CF6)),
                           const SizedBox(width: 8),
                           Text(
                             'Configuration Backup & Presets (JSON)',
-                            style:
-                                theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -538,10 +578,12 @@ class _CustomizationViewState extends State<CustomizationView> {
                         children: [
                           ElevatedButton.icon(
                             onPressed: () {
-                              Clipboard.setData(ClipboardData(text: _jsonConfigController.text));
+                              Clipboard.setData(ClipboardData(
+                                  text: _jsonConfigController.text));
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                    content: Text('Configuration JSON copied to clipboard!')),
+                                    content: Text(
+                                        'Configuration JSON copied to clipboard!')),
                               );
                             },
                             icon: const Icon(Icons.copy_rounded, size: 16),
@@ -550,12 +592,12 @@ class _CustomizationViewState extends State<CustomizationView> {
                           const SizedBox(width: 12),
                           OutlinedButton.icon(
                             onPressed: () {
-                              context
-                                  .read<ThemeBloc>()
-                                  .add(ImportThemeJson(_jsonConfigController.text));
+                              context.read<ThemeBloc>().add(
+                                  ImportThemeJson(_jsonConfigController.text));
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                    content: Text('Configuration imported successfully!')),
+                                    content: Text(
+                                        'Configuration imported successfully!')),
                               );
                             },
                             icon: const Icon(Icons.download_rounded, size: 16),

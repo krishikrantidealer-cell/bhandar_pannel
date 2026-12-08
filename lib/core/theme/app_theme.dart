@@ -37,9 +37,9 @@ class AppTheme {
         break;
     }
 
-    final primaryTextColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-    final secondaryTextColor = isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155);
-    final mutedTextColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final primaryTextColor = isDark ? const Color(0xFFF3F6F4) : const Color(0xFF0F172A);
+    final secondaryTextColor = isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155);
+    final mutedTextColor = isDark ? const Color(0xFF93A39B) : const Color(0xFF64748B);
 
     return fontTextTheme.copyWith(
       displayLarge: fontTextTheme.displayLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w800, letterSpacing: -0.5),
@@ -88,12 +88,16 @@ class AppTheme {
             onSecondary: Colors.white,
             secondaryContainer: palette.secondary.withValues(alpha: 0.22),
             surface: palette.surfaceDark,
-            onSurface: const Color(0xFFF8FAFC),
-            onSurfaceVariant: const Color(0xFFCBD5E1),
+            surfaceContainerLowest: const Color(0xFF0B0F0D),
+            surfaceContainerLow: const Color(0xFF111714),
+            surfaceContainer: const Color(0xFF141A17),
+            surfaceContainerHigh: const Color(0xFF1A221E),
+            onSurface: const Color(0xFFF3F6F4),
+            onSurfaceVariant: const Color(0xFFA7B5AD),
             error: const Color(0xFFEF4444),
             onError: Colors.white,
-            outline: const Color(0xFF334155),
-            outlineVariant: const Color(0xFF475569),
+            outline: const Color(0xFF222C27),
+            outlineVariant: const Color(0xFF2E3B34),
           )
         : ColorScheme.light(
             primary: palette.primary,
@@ -141,40 +145,40 @@ class AppTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: isDark ? const Color(0xFF161E2E) : Colors.white,
+        backgroundColor: isDark ? const Color(0xFF141A17) : Colors.white,
         shape: roundedBorder.copyWith(
           side: BorderSide(
-            color: colorScheme.outline.withValues(alpha: isDark ? 0.8 : 0.5),
+            color: colorScheme.outline.withValues(alpha: isDark ? 0.9 : 0.5),
             width: 1,
           ),
         ),
         titleTextStyle: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w700,
-          color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
+          color: isDark ? const Color(0xFFF3F6F4) : const Color(0xFF0F172A),
         ),
         contentTextStyle: TextStyle(
           fontSize: 13.5,
-          color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+          color: isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: isDark ? const Color(0xFF161E2E) : Colors.white,
+        color: isDark ? const Color(0xFF141A17) : Colors.white,
         shape: roundedBorder.copyWith(
           side: BorderSide(
-            color: colorScheme.outline.withValues(alpha: isDark ? 0.8 : 0.5),
+            color: colorScheme.outline.withValues(alpha: isDark ? 0.9 : 0.5),
             width: 1,
           ),
         ),
         textStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
+          color: isDark ? const Color(0xFFF3F6F4) : const Color(0xFF0F172A),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        fillColor: isDark ? const Color(0xFF0B0F0D) : const Color(0xFFF8FAFC),
         labelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,

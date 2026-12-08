@@ -10,10 +10,13 @@ abstract class OrderEvent extends Equatable {
 
 class LoadOrders extends OrderEvent {
   final bool refresh;
-  const LoadOrders({this.refresh = false});
+  final int? page;
+  final int? limit;
+  final Map<String, String>? filters;
+  const LoadOrders({this.refresh = false, this.page, this.limit, this.filters});
 
   @override
-  List<Object?> get props => [refresh];
+  List<Object?> get props => [refresh, page, limit, filters];
 }
 
 class SearchOrders extends OrderEvent {
@@ -32,13 +35,4 @@ class FilterOrdersByStatus extends OrderEvent {
   List<Object?> get props => [status];
 }
 
-class UpdateOrderStatusEvent extends OrderEvent {
-  final String orderId;
-  final OrderStatus newStatus;
-
-  const UpdateOrderStatusEvent({required this.orderId, required this.newStatus});
-
-  @override
-  List<Object?> get props => [orderId, newStatus];
-}
 

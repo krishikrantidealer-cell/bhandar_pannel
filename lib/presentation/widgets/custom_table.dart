@@ -98,7 +98,7 @@ class TableActionButton extends StatelessWidget {
   }
 }
 
-class CustomTable extends StatelessWidget {
+class CustomTable extends StatefulWidget {
   final List<TableColumnDef> columns;
   final List<List<Widget>> rows;
   final bool isLoading;
@@ -119,7 +119,29 @@ class CustomTable extends StatelessWidget {
   });
 
   @override
+  State<CustomTable> createState() => _CustomTableState();
+}
+
+class _CustomTableState extends State<CustomTable> {
+  final _horizontalScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _horizontalScroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final CustomTable(
+      :columns,
+      :rows,
+      :isLoading,
+      :isRefreshing,
+      :loadingRowCount,
+      :emptyMessage,
+      :minWidth
+    ) = widget;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
@@ -134,16 +156,20 @@ class CustomTable extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                color:
+                    isDark ? const Color(0xFF141A17) : const Color(0xFFF1F5F9),
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                  color: isDark
+                      ? const Color(0xFF222C27)
+                      : const Color(0xFFE2E8F0),
                 ),
               ),
               child: Icon(
                 Icons.inventory_2_outlined,
                 size: 26,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                color:
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
               ),
             ),
             const SizedBox(height: 16),
@@ -152,7 +178,8 @@ class CustomTable extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+                color:
+                    isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
               ),
               textAlign: TextAlign.center,
             ),
@@ -161,7 +188,8 @@ class CustomTable extends StatelessWidget {
               'Try adjusting your search criteria or clearing active category filters.',
               style: TextStyle(
                 fontSize: 12,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                color:
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
               ),
               textAlign: TextAlign.center,
             ),
@@ -172,111 +200,135 @@ class CustomTable extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double effectiveWidth = (constraints.maxWidth.isFinite && constraints.maxWidth > minWidth)
-            ? constraints.maxWidth
-            : minWidth;
+        final double effectiveWidth =
+            (constraints.maxWidth.isFinite && constraints.maxWidth > minWidth)
+                ? constraints.maxWidth
+                : minWidth;
 
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: effectiveWidth,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Header Row
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 350),
-                  curve: Curves.easeInOutCubic,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                        width: 1,
+        return Scrollbar(
+          controller: _horizontalScroll,
+          thumbVisibility: effectiveWidth > constraints.maxWidth,
+          child: SingleChildScrollView(
+            controller: _horizontalScroll,
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: effectiveWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Header Row
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeInOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0B0F0D)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(8)),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: isDark
+                              ? const Color(0xFF222C27)
+                              : const Color(0xFFE2E8F0),
+                          width: 1,
+                        ),
                       ),
                     ),
-                  ),
-                  child: Row(
-                    children: columns.map((col) {
-                      final child = Align(
-                        alignment: col.alignment,
-                        child: Text(
-                          col.label.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                            color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B),
+                    child: Row(
+                      children: columns.map((col) {
+                        final child = Align(
+                          alignment: col.alignment,
+                          child: Text(
+                            col.label.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: isDark
+                                  ? const Color(0xFFF1F5F9)
+                                  : const Color(0xFF1E293B),
+                            ),
                           ),
+                        );
+
+                        if (col.width != null) {
+                          return SizedBox(width: col.width, child: child);
+                        }
+                        return Expanded(flex: col.flex, child: child);
+                      }).toList(),
+                    ),
+                  ),
+
+                  // Top Accent Linear Progress Bar if refreshing
+                  if (isRefreshing)
+                    const TopLinearProgressBar()
+                  else
+                    const SizedBox.shrink(),
+
+                  // Content / Skeleton Rows
+                  if (isLoading)
+                    TableSkeletonRows(
+                      columns: columns,
+                      rowCount: loadingRowCount,
+                      isDark: isDark,
+                    )
+                  else
+                    // Table Data Rows
+                    ...rows.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final cells = entry.value;
+                      final isEven = index % 2 == 0;
+
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeInOutCubic,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isEven
+                              ? Colors.transparent
+                              : (isDark
+                                  ? const Color(0xFF0B0F0D)
+                                      .withValues(alpha: 0.3)
+                                  : const Color(0xFFF8FAFC)),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: isDark
+                                  ? const Color(0xFF222C27)
+                                      .withValues(alpha: 0.6)
+                                  : const Color(0xFFE2E8F0),
+                              width: 0.8,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: cells.asMap().entries.map((cellEntry) {
+                            final colIdx = cellEntry.key;
+                            final cellWidget = cellEntry.value;
+                            final colDef = columns[colIdx];
+
+                            final alignedChild = Align(
+                              alignment: colDef.alignment,
+                              child: cellWidget,
+                            );
+
+                            if (colDef.width != null) {
+                              return SizedBox(
+                                  width: colDef.width, child: alignedChild);
+                            }
+                            return Expanded(
+                                flex: colDef.flex, child: alignedChild);
+                          }).toList(),
                         ),
                       );
-
-                      if (col.width != null) {
-                        return SizedBox(width: col.width, child: child);
-                      }
-                      return Expanded(flex: col.flex, child: child);
-                    }).toList(),
-                  ),
-                ),
-
-                // Top Accent Linear Progress Bar if refreshing
-                if (isRefreshing)
-                  const TopLinearProgressBar()
-                else
-                  const SizedBox.shrink(),
-
-                // Content / Skeleton Rows
-                if (isLoading)
-                  TableSkeletonRows(
-                    columns: columns,
-                    rowCount: loadingRowCount,
-                    isDark: isDark,
-                  )
-                else
-                  // Table Data Rows
-                  ...rows.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final cells = entry.value;
-                    final isEven = index % 2 == 0;
-
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 350),
-                      curve: Curves.easeInOutCubic,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isEven
-                            ? Colors.transparent
-                            : (isDark ? const Color(0xFF0F172A).withValues(alpha: 0.3) : const Color(0xFFF8FAFC)),
-                        border: Border(
-                          bottom: BorderSide(
-                            color: isDark ? const Color(0xFF334155).withValues(alpha: 0.6) : const Color(0xFFE2E8F0),
-                            width: 0.8,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: cells.asMap().entries.map((cellEntry) {
-                          final colIdx = cellEntry.key;
-                          final cellWidget = cellEntry.value;
-                          final colDef = columns[colIdx];
-
-                          final alignedChild = Align(
-                            alignment: colDef.alignment,
-                            child: cellWidget,
-                          );
-
-                          if (colDef.width != null) {
-                            return SizedBox(width: colDef.width, child: alignedChild);
-                          }
-                          return Expanded(flex: colDef.flex, child: alignedChild);
-                        }).toList(),
-                      ),
-                    );
-                  }),
-              ],
+                    }),
+                ],
+              ),
             ),
           ),
         );
@@ -284,4 +336,3 @@ class CustomTable extends StatelessWidget {
     );
   }
 }
-

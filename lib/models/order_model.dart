@@ -14,13 +14,22 @@ enum OrderStatus {
   delayed,
   lost,
   cancelled,
+  refunded,
+  failed,
 }
 
 extension OrderStatusX on OrderStatus {
+  static const adminFilters = [OrderStatus.notConfirmed, OrderStatus.confirmed,
+    OrderStatus.shipped, OrderStatus.delivered, OrderStatus.hold,
+    OrderStatus.cancelled, OrderStatus.refunded, OrderStatus.failed];
   String get label {
     switch (this) {
       case OrderStatus.notConfirmed:
-        return 'Not Confirmed';
+        return 'Pending';
+      case OrderStatus.refunded:
+        return 'Refunded';
+      case OrderStatus.failed:
+        return 'Failed';
       case OrderStatus.confirmed:
         return 'Confirmed';
       case OrderStatus.shipped:
@@ -51,7 +60,11 @@ extension OrderStatusX on OrderStatus {
   String get apiValue {
     switch (this) {
       case OrderStatus.notConfirmed:
-        return 'not_confirmed';
+        return 'pending';
+      case OrderStatus.refunded:
+        return 'refunded';
+      case OrderStatus.failed:
+        return 'failed';
       case OrderStatus.confirmed:
         return 'confirmed';
       case OrderStatus.shipped:
@@ -81,6 +94,9 @@ extension OrderStatusX on OrderStatus {
 
   Color get badgeBg {
     switch (this) {
+      case OrderStatus.refunded:
+      case OrderStatus.failed:
+        return const Color(0xFFFEE2E2);
       case OrderStatus.notConfirmed:
         return const Color(0xFFFCEAE6);
       case OrderStatus.confirmed:
@@ -112,6 +128,9 @@ extension OrderStatusX on OrderStatus {
 
   Color get badgeFg {
     switch (this) {
+      case OrderStatus.refunded:
+      case OrderStatus.failed:
+        return const Color(0xFF991B1B);
       case OrderStatus.notConfirmed:
         return const Color(0xFF9C4221);
       case OrderStatus.confirmed:
@@ -180,8 +199,11 @@ extension OrderStatusX on OrderStatus {
         return OrderStatus.lost;
       case 'cancelled':
       case 'canceled':
-      case 'refunded':
         return OrderStatus.cancelled;
+      case 'refunded':
+        return OrderStatus.refunded;
+      case 'failed':
+        return OrderStatus.failed;
       default:
         return OrderStatus.notConfirmed;
     }
@@ -189,24 +211,48 @@ extension OrderStatusX on OrderStatus {
 }
 
 class OrderItem {
+  final String itemOrderId;
+  final String itemStatus;
+  final String returnStatus;
   final String productId;
   final String title;
   final String? variantTitle;
   final String? sku;
   final int quantity;
+  final double listPrice;
+  final double discountAmount;
+  final double discountPercentage;
   final double unitPrice;
+  final double taxAmount;
   final double totalAmount;
   final String? image;
+  final String categoryName;
+  final String hsnCode;
+  final String packSummary;
+  final String cancellationReason;
+  final String returnReason;
 
   OrderItem({
+    this.itemOrderId = '',
+    this.itemStatus = '',
+    this.returnStatus = '',
     required this.productId,
     required this.title,
     this.variantTitle,
     this.sku,
     required this.quantity,
+    this.listPrice = 0.0,
+    this.discountAmount = 0.0,
+    this.discountPercentage = 0.0,
     required this.unitPrice,
+    this.taxAmount = 0.0,
     required this.totalAmount,
     this.image,
+    this.categoryName = '',
+    this.hsnCode = '',
+    this.packSummary = '',
+    this.cancellationReason = '',
+    this.returnReason = '',
   });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
@@ -228,7 +274,7 @@ class OrderItem {
     }
 
     final rawSku = (json['sku'] ?? json['variantSku'] ?? json['variant_sku'] ?? '').toString().trim();
-    final rawVariantTitle = (json['variantTitle'] ?? json['variant_title'] ?? json['option'] ?? '').toString().trim();
+    final rawVariantTitle = ((json['variantSnapshot'] as Map?)?['label'] ?? json['variantTitle'] ?? json['variant_title'] ?? json['option'] ?? '').toString().trim();
 
     String? imageUrl;
     var rawImage = json['image'] ?? json['imageUrl'] ?? json['img'] ?? json['featuredImage'] ?? json['productImage'];
@@ -259,15 +305,49 @@ class OrderItem {
       }
     }
 
+    final productSnap = json['productSnapshot'] as Map? ?? const {};
+    final variantSnap = json['variantSnapshot'] as Map? ?? const {};
+    final cancellationMap = json['cancellation'] as Map? ?? const {};
+    final returnMap = json['return'] as Map? ?? const {};
+    final listP = (json['listPrice'] as num?)?.toDouble() ?? price;
+    final discAmt = (json['discountAmount'] as num?)?.toDouble() ?? 0.0;
+    final discPct = (json['discountPercentage'] as num?)?.toDouble() ?? 0.0;
+    final taxAmt = (json['taxAmount'] as num?)?.toDouble() ?? 0.0;
+
+    final pSize = variantSnap['packSize'];
+    final pUnit = (variantSnap['packSizeUnit'] ?? variantSnap['unit'] ?? '').toString().trim();
+    final pQty = variantSnap['packQuantity'];
+    String packStr = '';
+    if (pSize != null && pUnit.isNotEmpty) {
+      final sizeNum = (pSize is num && pSize % 1 == 0) ? pSize.toInt().toString() : pSize.toString();
+      if (pQty is num && pQty > 1) {
+        packStr = '$sizeNum $pUnit × ${pQty.toInt()}';
+      } else {
+        packStr = '$sizeNum $pUnit';
+      }
+    }
+
     return OrderItem(
+      itemOrderId: (json['itemOrderId'] ?? '').toString(),
+      itemStatus: (json['itemStatus'] ?? '').toString(),
+      returnStatus: (returnMap['status'] ?? '').toString(),
       productId: (json['productId'] ?? json['product_id'] ?? json['id'] ?? '').toString(),
-      title: (json['name'] ?? json['title'] ?? 'Product Item').toString(),
+      title: (productSnap['title'] ?? json['name'] ?? json['title'] ?? '').toString(),
       variantTitle: rawVariantTitle.isNotEmpty ? rawVariantTitle : null,
       sku: rawSku.isNotEmpty ? rawSku : (rawVariantTitle.isNotEmpty ? rawVariantTitle : null),
       quantity: qty,
+      listPrice: listP,
+      discountAmount: discAmt,
+      discountPercentage: discPct,
       unitPrice: price,
-      totalAmount: tot,
+      taxAmount: taxAmt,
+      totalAmount: (json['lineTotal'] as num?)?.toDouble() ?? tot,
       image: imageUrl,
+      categoryName: (productSnap['categoryName'] ?? '').toString().trim(),
+      hsnCode: (productSnap['hsnCode'] ?? '').toString().trim(),
+      packSummary: packStr,
+      cancellationReason: (cancellationMap['reason'] ?? '').toString().trim(),
+      returnReason: (returnMap['reason'] ?? '').toString().trim(),
     );
   }
 
@@ -285,45 +365,147 @@ class OrderItem {
       };
 }
 
+class OrderSummary {
+  final double totalValue;
+  final int pendingCount;
+  final int confirmedCount;
+  final int shippedCount;
+  final int deliveredCount;
+
+  const OrderSummary({
+    this.totalValue = 0.0,
+    this.pendingCount = 0,
+    this.confirmedCount = 0,
+    this.shippedCount = 0,
+    this.deliveredCount = 0,
+  });
+
+  factory OrderSummary.fromJson(Map<String, dynamic> json) {
+    return OrderSummary(
+      totalValue: (json['totalValue'] as num?)?.toDouble() ?? 0.0,
+      pendingCount: (json['pendingCount'] as num?)?.toInt() ?? 0,
+      confirmedCount: (json['confirmedCount'] as num?)?.toInt() ?? 0,
+      shippedCount: (json['shippedCount'] as num?)?.toInt() ?? 0,
+      deliveredCount: (json['deliveredCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class OrderModel {
+  final String notes;
+  final String checkoutNote;
+  final List<Map<String, dynamic>> fulfillments;
+  final List<Map<String, dynamic>> refunds;
+  final List<Map<String, dynamic>> transactions;
+  final List<Map<String, dynamic>> statusHistory;
   final String id;
   final String orderNumber;
+  final String customerId;
   final String customerName;
   final String customerPhone;
   final String? customerEmail;
   final String shippingAddress;
+  final String billingAddress;
+  final String shippingCity;
+  final String shippingVillageArea;
+  final String shippingState;
+  final String shippingPincode;
   final List<OrderItem> items;
   final double subtotal;
+  final double productSavingsTotal;
+  final double couponDiscountTotal;
   final double discount;
+  final double taxTotal;
   final double deliveryCharge;
+  final double codCharges;
+  final double providerDeliveryCost;
+  final double providerCodCost;
+  final double cancelledAmount;
+  final double refundedTotal;
+  final double manualRefundTotal;
+  final double originalOrderTotal;
   final double totalAmount;
+  final double advanceAmountPaid;
+  final double onlineAmountCaptured;
+  final double codDue;
+  final double remainingAmount;
+  final double paidPercentage;
+  final String couponCode;
   final String paymentMethod;
   final String paymentStatus;
+  final String paymentProvider;
+  final String providerOrderId;
+  final String inventoryReservationStatus;
+  final String courierName;
+  final String awbNumber;
+  final String courierStatus;
+  final String customerType;
+  final String shopName;
+  final String assignedAgent;
+  final String source;
   final OrderStatus status;
   final DateTime createdAt;
   final DateTime? deliveredAt;
 
   OrderModel({
+    this.notes = '',
+    this.checkoutNote = '',
+    this.fulfillments = const [],
+    this.refunds = const [],
+    this.transactions = const [],
+    this.statusHistory = const [],
     required this.id,
     required this.orderNumber,
+    this.customerId = '',
     required this.customerName,
     required this.customerPhone,
     this.customerEmail,
     required this.shippingAddress,
+    this.billingAddress = '',
+    this.shippingCity = '',
+    this.shippingVillageArea = '',
+    this.shippingState = '',
+    this.shippingPincode = '',
     required this.items,
     required this.subtotal,
+    this.productSavingsTotal = 0.0,
+    this.couponDiscountTotal = 0.0,
     this.discount = 0.0,
+    this.taxTotal = 0.0,
     this.deliveryCharge = 0.0,
+    this.codCharges = 0.0,
+    this.providerDeliveryCost = 0.0,
+    this.providerCodCost = 0.0,
+    this.cancelledAmount = 0.0,
+    this.refundedTotal = 0.0,
+    this.manualRefundTotal = 0.0,
+    this.originalOrderTotal = 0.0,
     required this.totalAmount,
-    this.paymentMethod = 'Online / Razorpay',
-    this.paymentStatus = 'Paid',
+    this.advanceAmountPaid = 0.0,
+    this.onlineAmountCaptured = 0.0,
+    this.codDue = 0.0,
+    this.remainingAmount = 0.0,
+    this.paidPercentage = 0.0,
+    this.couponCode = '',
+    this.paymentMethod = '',
+    this.paymentStatus = '',
+    this.paymentProvider = '',
+    this.providerOrderId = '',
+    this.inventoryReservationStatus = '',
+    this.courierName = '',
+    this.awbNumber = '',
+    this.courierStatus = '',
+    this.customerType = 'Customer',
+    this.shopName = '',
+    this.assignedAgent = '',
+    this.source = 'Storefront',
     this.status = OrderStatus.notConfirmed,
     required this.createdAt,
     this.deliveredAt,
   });
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
-    final rawStatus = (json['status'] ?? json['orderStatus'] ?? json['fulfillmentStatus'] ?? '').toString();
+    final rawStatus = (json['overallStatus'] ?? json['status'] ?? json['orderStatus'] ?? '').toString();
     final oStatus = OrderStatusX.fromString(rawStatus);
 
     List<OrderItem> itemsList = [];
@@ -334,7 +516,10 @@ class OrderModel {
           .toList();
     }
 
-    String custName = 'Farmer Customer';
+    final customer = json['customerSnapshot'] as Map? ?? const {};
+    final shipping = json['shippingAddress'] is Map ? json['shippingAddress'] as Map : const {};
+    String custName = [customer['firstName'] ?? shipping['firstName'], customer['lastName'] ?? shipping['lastName']]
+        .whereType<String>().where((value) => value.isNotEmpty).join(' ');
     if (json['shippingAddress'] is Map && json['shippingAddress']['name'] != null && json['shippingAddress']['name'].toString().isNotEmpty) {
       custName = json['shippingAddress']['name'].toString();
     } else if (json['billingAddress'] is Map && json['billingAddress']['name'] != null && json['billingAddress']['name'].toString().isNotEmpty) {
@@ -345,26 +530,32 @@ class OrderModel {
       custName = json['customer']['name'].toString();
     }
 
-    String custPhone = json['phone'] ?? json['customerPhone'] ?? (json['customer'] is Map ? json['customer']['phone'] : null) ?? '+91 9876543210';
-    String? custEmail = json['email'] ?? json['customerEmail'] ?? (json['customer'] is Map ? json['customer']['email'] : null);
+    String custPhone = customer['phoneNumber'] ?? shipping['phoneNumber'] ?? json['phone'] ?? json['customerPhone'] ?? '';
+    String? custEmail = customer['email'] ?? json['email'] ?? json['customerEmail'];
 
-    String shipAddr = 'Village Agri Sector, Maharashtra, India';
-    if (json['shippingAddress'] is String && json['shippingAddress'].toString().isNotEmpty) {
-      shipAddr = json['shippingAddress'].toString();
-    } else if (json['shippingAddress'] is Map) {
-      final sa = json['shippingAddress'] as Map;
-      final parts = [
-        sa['address1'] ?? sa['street'],
-        sa['address2'],
-        sa['city'],
-        sa['province'],
-        sa['zip'],
-        sa['country'] ?? 'India'
-      ].where((p) => p != null && p.toString().trim().isNotEmpty).toList();
-      if (parts.isNotEmpty) shipAddr = parts.join(', ');
-    } else if (json['address'] != null) {
+    String formatAddr(dynamic raw) {
+      if (raw is String && raw.isNotEmpty) return raw;
+      if (raw is Map) {
+        final parts = [
+          raw['addressLine1'] ?? raw['address1'] ?? raw['street'],
+          raw['addressLine2'] ?? raw['address2'],
+          raw['villageArea'],
+          raw['district'],
+          raw['city'],
+          raw['state'] ?? raw['province'],
+          raw['pincode'] ?? raw['zip'],
+          raw['country']
+        ].where((p) => p != null && p.toString().trim().isNotEmpty).toList();
+        if (parts.isNotEmpty) return parts.join(', ');
+      }
+      return '';
+    }
+
+    String shipAddr = formatAddr(json['shippingAddress']);
+    if (shipAddr.isEmpty && json['address'] != null) {
       shipAddr = json['address'].toString();
     }
+    final billAddr = formatAddr(json['billingAddress']);
 
     double subTot = 0.0;
     if (json['subtotal'] != null) {
@@ -392,26 +583,93 @@ class OrderModel {
       totAmt = (json['totalAmount'] is num) ? (json['totalAmount'] as num).toDouble() : (double.tryParse(json['totalAmount']?.toString() ?? '0') ?? subTot);
     }
 
-    String orderNum = json['name'] ?? json['orderNumber'] ?? json['order_number'] ?? '#KB-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    String payMethod = json['paymentMethod'] ?? 'Razorpay Online';
-    String payStatus = json['financialStatus'] ?? json['paymentStatus'] ?? 'Completed';
+    final financial = json['financialSummary'] as Map? ?? const {};
+    final payment = json['payment'] as Map? ?? const {};
+    final couponMap = json['coupon'] as Map? ?? const {};
+    List<Map<String, dynamic>> rows(dynamic value) => value is List
+        ? value.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)).toList()
+        : const [];
+    final fulfillmentsList = rows(json['fulfillments']);
+    String cName = '';
+    String awb = '';
+    String cStatus = '';
+    for (final f in fulfillmentsList.reversed) {
+      if (cStatus.isEmpty) cStatus = (f['status'] ?? '').toString();
+      final shipments = rows(f['shipments']);
+      if (shipments.isNotEmpty) {
+        final s = shipments.last;
+        cName = (s['carrier'] ?? s['courierName'] ?? '').toString();
+        awb = (s['trackingNumber'] ?? s['awbNumber'] ?? '').toString();
+        cStatus = (s['status'] ?? cStatus).toString();
+        break;
+      }
+    }
 
+    String orderNum = json['orderNumber'] ?? json['name'] ?? '';
+    String payMethod = (payment['paymentType'] ?? json['paymentMethod'] ?? '').toString();
+    String payStatus = (payment['status'] ?? json['paymentStatus'] ?? '').toString();
+    final advPaid = (payment['advanceAmountPaid'] as num?)?.toDouble() ??
+        (payment['amountPaid'] as num?)?.toDouble() ??
+        0.0;
+    final remAmount = (payment['remainingAmount'] as num?)?.toDouble() ?? 0.0;
+
+    final curTotal = (financial['currentOrderTotal'] as num?)?.toDouble() ?? totAmt;
     return OrderModel(
       id: json['_id'] ?? json['id']?.toString() ?? '',
       orderNumber: orderNum,
+      customerId: (json['customerId'] ?? '').toString(),
       customerName: custName,
       customerPhone: custPhone,
       customerEmail: custEmail,
       shippingAddress: shipAddr,
+      billingAddress: billAddr,
+      shippingCity: (shipping['city'] ?? '').toString(),
+      shippingVillageArea: (shipping['villageArea'] ?? '').toString(),
+      shippingState: (shipping['state'] ?? shipping['province'] ?? '').toString(),
+      shippingPincode: (shipping['pincode'] ?? shipping['zip'] ?? '').toString(),
       items: itemsList,
-      subtotal: subTot,
-      discount: disc,
-      deliveryCharge: delCharge,
-      totalAmount: totAmt,
+      subtotal: (financial['grossMerchandiseValue'] as num?)?.toDouble() ?? subTot,
+      productSavingsTotal: (financial['productSavingsTotal'] as num?)?.toDouble() ?? 0.0,
+      couponDiscountTotal: (financial['couponDiscountTotal'] as num?)?.toDouble() ?? disc,
+      discount: (financial['discountTotal'] as num?)?.toDouble() ?? disc,
+      taxTotal: (financial['taxTotal'] as num?)?.toDouble() ?? 0.0,
+      deliveryCharge: (financial['deliveryCharges'] as num?)?.toDouble() ?? delCharge,
+      codCharges: (financial['codCharges'] as num?)?.toDouble() ?? 0.0,
+      providerDeliveryCost: (financial['providerDeliveryCost'] as num?)?.toDouble() ?? 0.0,
+      providerCodCost: (financial['providerCodCost'] as num?)?.toDouble() ?? 0.0,
+      cancelledAmount: (financial['cancelledAmount'] as num?)?.toDouble() ?? 0.0,
+      refundedTotal: (financial['refundedTotal'] as num?)?.toDouble() ?? 0.0,
+      manualRefundTotal: (financial['manualRefundTotal'] as num?)?.toDouble() ?? 0.0,
+      originalOrderTotal: (financial['originalOrderTotal'] as num?)?.toDouble() ?? curTotal,
+      totalAmount: curTotal,
+      advanceAmountPaid: advPaid,
+      onlineAmountCaptured: (financial['onlineAmountCaptured'] as num?)?.toDouble() ?? advPaid,
+      codDue: (financial['codDue'] as num?)?.toDouble() ?? (payment['codDue'] as num?)?.toDouble() ?? 0.0,
+      remainingAmount: remAmount,
+      paidPercentage: (payment['paidPercentage'] as num?)?.toDouble() ?? 0.0,
+      couponCode: (couponMap['code'] ?? json['couponCode'] ?? '').toString(),
+      notes: (json['notes'] ?? '').toString(),
+      checkoutNote: (json['checkoutNote'] ?? '').toString(),
+      fulfillments: fulfillmentsList,
+      refunds: rows(payment['refunds']),
+      transactions: rows(payment['transactions']),
+      statusHistory: rows(json['statusHistory']),
       paymentMethod: payMethod,
       paymentStatus: payStatus,
+      paymentProvider: (payment['provider'] ?? '').toString(),
+      providerOrderId: (payment['providerOrderId'] ?? '').toString(),
+      inventoryReservationStatus: (json['inventoryReservationStatus'] ?? '').toString(),
+      courierName: cName,
+      awbNumber: awb,
+      courierStatus: cStatus,
+      customerType: (json['customerType'] ?? 'Customer').toString(),
+      shopName: (json['shopName'] ?? '').toString(),
+      assignedAgent: (json['assignedAgent'] ?? '').toString(),
+      source: (json['source'] ?? 'Storefront').toString(),
       status: oStatus,
-      createdAt: json['createdAt'] != null ? (DateTime.tryParse(json['createdAt']) ?? DateTime.now()) : DateTime.now(),
+      createdAt: (json['placedAt'] ?? json['createdAt']) != null
+          ? (DateTime.tryParse((json['placedAt'] ?? json['createdAt']).toString()) ?? DateTime.now())
+          : DateTime.now(),
       deliveredAt: json['deliveredAt'] != null ? DateTime.tryParse(json['deliveredAt']) : null,
     );
   }
@@ -435,19 +693,52 @@ class OrderModel {
     DateTime? deliveredAt,
   }) {
     return OrderModel(
+      notes: notes,
+      checkoutNote: checkoutNote,
+      fulfillments: fulfillments,
+      refunds: refunds,
+      transactions: transactions,
+      statusHistory: statusHistory,
       id: id ?? this.id,
       orderNumber: orderNumber ?? this.orderNumber,
+      customerId: customerId,
       customerName: customerName ?? this.customerName,
       customerPhone: customerPhone ?? this.customerPhone,
       customerEmail: customerEmail ?? this.customerEmail,
       shippingAddress: shippingAddress ?? this.shippingAddress,
+      billingAddress: billingAddress,
+      shippingCity: shippingCity,
+      shippingVillageArea: shippingVillageArea,
+      shippingState: shippingState,
+      shippingPincode: shippingPincode,
       items: items ?? this.items,
       subtotal: subtotal ?? this.subtotal,
       discount: discount ?? this.discount,
+      taxTotal: taxTotal,
       deliveryCharge: deliveryCharge ?? this.deliveryCharge,
+      codCharges: codCharges,
+      cancelledAmount: cancelledAmount,
+      refundedTotal: refundedTotal,
+      originalOrderTotal: originalOrderTotal,
       totalAmount: totalAmount ?? this.totalAmount,
+      advanceAmountPaid: advanceAmountPaid,
+      onlineAmountCaptured: onlineAmountCaptured,
+      codDue: codDue,
+      remainingAmount: remainingAmount,
+      paidPercentage: paidPercentage,
+      couponCode: couponCode,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentProvider: paymentProvider,
+      providerOrderId: providerOrderId,
+      inventoryReservationStatus: inventoryReservationStatus,
+      courierName: courierName,
+      awbNumber: awbNumber,
+      courierStatus: courierStatus,
+      customerType: customerType,
+      shopName: shopName,
+      assignedAgent: assignedAgent,
+      source: source,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       deliveredAt: deliveredAt ?? this.deliveredAt,

@@ -20,11 +20,12 @@ class CategoryState extends Equatable {
     CategoryStatus? status,
     List<CategoryModel>? categories,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return CategoryState(
       status: status ?? this.status,
       categories: categories ?? this.categories,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     );
   }
 

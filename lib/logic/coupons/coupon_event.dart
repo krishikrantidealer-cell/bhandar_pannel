@@ -8,13 +8,11 @@ abstract class CouponEvent extends Equatable {
 }
 
 class LoadCoupons extends CouponEvent {
-  const LoadCoupons();
-}
-
-class ToggleCouponStatusEvent extends CouponEvent {
-  final String couponId;
-  const ToggleCouponStatusEvent(this.couponId);
+  const LoadCoupons({this.page = 1, this.search = '', this.status});
+  final int page;
+  final String search;
+  final String? status;
 
   @override
-  List<Object?> get props => [couponId];
+  List<Object?> get props => [page, search, status];
 }

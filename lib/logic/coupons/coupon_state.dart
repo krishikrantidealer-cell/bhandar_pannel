@@ -7,25 +7,22 @@ class CouponState extends Equatable {
   final CouponStateStatus status;
   final List<CouponModel> coupons;
   final String? errorMessage;
+  final int page;
+  final int pages;
+  final int total;
+  final CouponSummary? summary;
 
   const CouponState({
     this.status = CouponStateStatus.initial,
     this.coupons = const [],
     this.errorMessage,
+    this.page = 1,
+    this.pages = 0,
+    this.total = 0,
+    this.summary,
   });
 
-  CouponState copyWith({
-    CouponStateStatus? status,
-    List<CouponModel>? coupons,
-    String? errorMessage,
-  }) {
-    return CouponState(
-      status: status ?? this.status,
-      coupons: coupons ?? this.coupons,
-      errorMessage: errorMessage ?? this.errorMessage,
-    );
-  }
-
   @override
-  List<Object?> get props => [status, coupons, errorMessage];
+  List<Object?> get props =>
+      [status, coupons, errorMessage, page, pages, total, summary];
 }

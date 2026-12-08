@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/routing/route_paths.dart';
-import '../../logic/auth/auth_bloc.dart';
-import '../../logic/auth/auth_state.dart';
 import '../../logic/theme/theme_bloc.dart';
 import '../../logic/theme/theme_event.dart';
 import '../../logic/theme/theme_state.dart';
 import '../../logic/products/product_bloc.dart';
 import '../../logic/products/product_state.dart';
-import '../../logic/orders/order_bloc.dart';
-import '../../logic/orders/order_state.dart';
 
 class Sidebar extends StatelessWidget {
   final String currentPath;
@@ -19,13 +16,13 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final appIsDark = Theme.of(context).brightness == Brightness.dark;
+    const isDark = true;
 
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, themeState) {
         final isCollapsed = themeState.isSidebarCollapsed;
-        final primaryColor = themeState.currentPalette.primary;
+        const primaryColor = Color(0xFFF59E0B);
 
         return ClipRect(
           child: AnimatedContainer(
@@ -33,306 +30,297 @@ class Sidebar extends StatelessWidget {
             curve: Curves.easeInOutCubic,
             width: isCollapsed ? 72 : 248,
             height: double.infinity,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0F172A) : Colors.white,
+            decoration: const BoxDecoration(
+              color: Color(0xFF0B0F0D),
               border: Border(
                 right: BorderSide(
-                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                  color: Color(0xFF222C27),
                   width: 1,
                 ),
               ),
             ),
             child: Column(
               children: [
-                // ── Brand Header ──────────────────────────────────────────
+                // â”€â”€ Brand Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                 Container(
-                  height: 64,
-                  padding: EdgeInsets.symmetric(horizontal: isCollapsed ? 12 : 16),
-                  decoration: BoxDecoration(
+                  height: 84,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isCollapsed ? 8 : 14,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
-                        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                        color: Color(0xFF222C27),
                         width: 1,
                       ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: primaryColor,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                              color: primaryColor.withValues(alpha: 0.3),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: const Center(
-                          child: Icon(Icons.storefront_rounded, color: Colors.white, size: 20),
-                        ),
+                  child: Center(
+                    child: Container(
+                      height: isCollapsed ? 46 : 64,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isCollapsed ? 4 : 14,
+                        vertical: isCollapsed ? 4 : 5,
                       ),
-                      if (!isCollapsed) ...[
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                themeState.brandName,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Operations Hub',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
                           ),
-                        ),
-                      ],
-                    ],
+                        ],
+                      ),
+                      child: SvgPicture.asset(
+                        'assets/images/krishi_bhandar_logo.svg',
+                        height: isCollapsed ? 38 : 54,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
                   ),
                 ),
 
-                // ── Navigation Items ───────────────────────────────────────
+                // â”€â”€ Navigation Items (Rounded Green Gradient Card) â”€â”€â”€â”€â”€â”€â”€â”€
                 Expanded(
-                  child: BlocBuilder<ProductBloc, ProductState>(
-                    builder: (context, prodState) {
-                      final isProductsSelected = currentPath.startsWith(RoutePaths.products) || currentPath == '/';
+                  child: Container(
+                    margin: EdgeInsets.symmetric(
+                      horizontal: isCollapsed ? 8 : 10,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF103A28), Color(0xFF23864D)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        width: 1,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(17),
+                      child: BlocBuilder<ProductBloc, ProductState>(
+                        builder: (context, prodState) {
+                          final isDashboardSelected =
+                              currentPath == RoutePaths.dashboard;
+                          final isProductsSelected =
+                              currentPath.startsWith(RoutePaths.products);
 
-                      return ListView(
-                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                        children: [
-                          if (!isCollapsed)
-                            _buildSectionHeader(
-                              title: 'CATALOG & STORE',
-                              isDark: isDark,
-                            ),
-
-                          _buildNavItem(
-                            context,
-                            title: 'Products',
-                            icon: Icons.inventory_2_outlined,
-                            activeIcon: Icons.inventory_2_rounded,
-                            isSelected: isProductsSelected,
-                            badgeText: '${prodState.allProducts.length}',
-                            isCollapsed: isCollapsed,
-                            primaryColor: primaryColor,
-                            onTap: () => context.go(RoutePaths.products),
-                          ),
-
-                          const SizedBox(height: 6),
-
-                          if (!isCollapsed)
-                            _buildSectionHeader(
-                              title: 'SALES & FULFILLMENT',
-                              isDark: isDark,
-                            ),
-
-                          BlocBuilder<OrderBloc, OrderState>(
-                            builder: (context, orderState) {
-                              final isOrdersSelected = currentPath.startsWith(RoutePaths.orders);
-                              final pendingCount = orderState.pendingCount;
-
-                              return _buildNavItem(
+                          return ListView(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 12, horizontal: 8),
+                            children: [
+                              if (!isCollapsed)
+                                _buildSectionHeader(
+                                    title: 'OVERVIEW', isDark: isDark),
+                              _buildNavItem(
+                                context,
+                                title: 'Dashboard',
+                                icon: Icons.dashboard_outlined,
+                                activeIcon: Icons.dashboard_rounded,
+                                isSelected: isDashboardSelected,
+                                isCollapsed: isCollapsed,
+                                primaryColor: primaryColor,
+                                onTap: () => context.go(RoutePaths.dashboard),
+                              ),
+                              const SizedBox(height: 6),
+                              if (!isCollapsed)
+                                _buildSectionHeader(
+                                  title: 'CATALOG & STORE',
+                                  isDark: isDark,
+                                ),
+                              _buildNavItem(
+                                context,
+                                title: 'Products',
+                                icon: Icons.inventory_2_outlined,
+                                activeIcon: Icons.inventory_2_rounded,
+                                isSelected: isProductsSelected,
+                                badgeText: prodState.status ==
+                                        ProductStatus.failure
+                                    ? '!'
+                                    : prodState.isLoading &&
+                                            prodState.allProducts.isEmpty
+                                        ? 'â€¦'
+                                        : '${prodState.total > 0 ? prodState.total : prodState.allProducts.length}',
+                                isCollapsed: isCollapsed,
+                                primaryColor: primaryColor,
+                                onTap: () => context.go(RoutePaths.products),
+                              ),
+                              _buildNavItem(context,
+                                  title: 'Blogs',
+                                  icon: Icons.article_outlined,
+                                  activeIcon: Icons.article,
+                                  isSelected: currentPath == RoutePaths.blogs,
+                                  isCollapsed: isCollapsed,
+                                  primaryColor: primaryColor,
+                                  onTap: () => context.go(RoutePaths.blogs)),
+                              const SizedBox(height: 6),
+                              if (!isCollapsed)
+                                _buildSectionHeader(
+                                  title: 'SALES & FULFILLMENT',
+                                  isDark: isDark,
+                                ),
+                              _buildNavItem(
                                 context,
                                 title: 'Orders',
                                 icon: Icons.receipt_long_outlined,
                                 activeIcon: Icons.receipt_long_rounded,
-                                isSelected: isOrdersSelected,
-                                badgeText: pendingCount > 0 ? '$pendingCount pending' : '${orderState.totalOrdersCount}',
+                                isSelected:
+                                    currentPath.startsWith(RoutePaths.orders),
                                 isCollapsed: isCollapsed,
                                 primaryColor: primaryColor,
                                 onTap: () => context.go(RoutePaths.orders),
-                              );
-                            },
-                          ),
-                        ],
-                      );
-                    },
+                              ),
+                              _buildNavItem(
+                                context,
+                                title: 'Customers',
+                                icon: Icons.people_outline,
+                                activeIcon: Icons.people,
+                                isSelected: currentPath
+                                    .startsWith(RoutePaths.customers),
+                                isCollapsed: isCollapsed,
+                                primaryColor: primaryColor,
+                                onTap: () => context.go(RoutePaths.customers),
+                              ),
+                              _buildNavItem(
+                                context,
+                                title: 'Coupons and Promotions',
+                                icon: Icons.local_offer_outlined,
+                                activeIcon: Icons.local_offer,
+                                isSelected: currentPath == RoutePaths.coupons,
+                                isCollapsed: isCollapsed,
+                                primaryColor: primaryColor,
+                                onTap: () => context.go(RoutePaths.coupons),
+                              ),
+                              _buildNavItem(
+                                context,
+                                title: 'Pricing & Charge Rules',
+                                icon: Icons.tune_outlined,
+                                activeIcon: Icons.tune,
+                                isSelected:
+                                    currentPath == RoutePaths.pricingPolicy,
+                                isCollapsed: isCollapsed,
+                                primaryColor: primaryColor,
+                                onTap: () =>
+                                    context.go(RoutePaths.pricingPolicy),
+                              ),
+                              _buildNavItem(
+                                context,
+                                title: 'Support & Policies',
+                                icon: Icons.support_agent_outlined,
+                                activeIcon: Icons.support_agent,
+                                isSelected:
+                                    currentPath == RoutePaths.supportPolicies,
+                                isCollapsed: isCollapsed,
+                                primaryColor: primaryColor,
+                                onTap: () =>
+                                    context.go(RoutePaths.supportPolicies),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
 
-                // ── Footer: User Profile & Quick Actions ───────────────────
+                // â”€â”€ Footer: Quick Actions (Theme Toggle & Collapse) â”€â”€â”€â”€â”€â”€â”€â”€â”€
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  decoration: BoxDecoration(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  decoration: const BoxDecoration(
                     border: Border(
                       top: BorderSide(
-                        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                        color: Color(0xFF222C27),
                         width: 1,
                       ),
                     ),
                   ),
                   child: Column(
                     children: [
-                      // User Identity
-                      BlocBuilder<AuthBloc, AuthState>(
-                        builder: (context, authState) {
-                          final user = authState.currentUser;
-                          final userName = user?.name ?? 'Admin User';
-                          final userPhone = user?.phone ?? 'Admin';
-
-                          if (isCollapsed) {
-                            return Tooltip(
-                              message: '$userName ($userPhone)',
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    userName.isNotEmpty ? userName[0].toUpperCase() : 'A',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                      color: primaryColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }
-
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.5) : const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isDark ? const Color(0xFF334155).withValues(alpha: 0.6) : const Color(0xFFE2E8F0),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: primaryColor.withValues(alpha: 0.15),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      userName.isNotEmpty ? userName[0].toUpperCase() : 'A',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                        color: primaryColor,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        userName,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        userPhone,
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-
-                      const SizedBox(height: 6),
-
                       // Sidebar Action Controls (Theme Toggle & Collapse)
-                      Row(
-                        mainAxisAlignment: isCollapsed ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Theme Mode Toggle
-                          Tooltip(
-                            message: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                            child: InkWell(
-                              onTap: () {
-                                context.read<ThemeBloc>().add(
-                                  ChangeThemeMode(isDark ? ThemeMode.light : ThemeMode.dark),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Icon(
-                                  isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                                  size: 17,
-                                  color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF475569),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: isCollapsed
+                              ? WrapAlignment.center
+                              : WrapAlignment.spaceBetween,
+                          runAlignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            // Theme Mode Toggle
+                            Tooltip(
+                              message: appIsDark
+                                  ? 'Switch to Light Mode'
+                                  : 'Switch to Dark Mode',
+                              child: InkWell(
+                                onTap: () {
+                                  context.read<ThemeBloc>().add(
+                                        ChangeThemeMode(appIsDark
+                                            ? ThemeMode.light
+                                            : ThemeMode.dark),
+                                      );
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF141A17),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0xFF222C27),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    appIsDark
+                                        ? Icons.light_mode_outlined
+                                        : Icons.dark_mode_outlined,
+                                    size: 16,
+                                    color: const Color(0xFFF3F6F4),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
 
-                          // Collapse / Expand Toggle
-                          Tooltip(
-                            message: isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar',
-                            child: InkWell(
-                              onTap: () => context.read<ThemeBloc>().add(const ToggleSidebar()),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Icon(
-                                  isCollapsed
-                                      ? Icons.keyboard_double_arrow_right_rounded
-                                      : Icons.keyboard_double_arrow_left_rounded,
-                                  size: 17,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                            // Collapse / Expand Toggle
+                            Tooltip(
+                              message: isCollapsed
+                                  ? 'Expand Sidebar'
+                                  : 'Collapse Sidebar',
+                              child: InkWell(
+                                onTap: () => context
+                                    .read<ThemeBloc>()
+                                    .add(const ToggleSidebar()),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF141A17),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0xFF222C27),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    isCollapsed
+                                        ? Icons
+                                            .keyboard_double_arrow_right_rounded
+                                        : Icons
+                                            .keyboard_double_arrow_left_rounded,
+                                    size: 16,
+                                    color: const Color(0xFFA7B5AD),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -357,7 +345,7 @@ class Sidebar extends StatelessWidget {
           fontSize: 10,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.0,
-          color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+          color: const Color(0xFFD0EBDD).withValues(alpha: 0.78),
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -376,9 +364,6 @@ class Sidebar extends StatelessWidget {
     required VoidCallback onTap,
     String? badgeText,
   }) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Tooltip(
@@ -395,7 +380,7 @@ class Sidebar extends StatelessWidget {
               onTap();
             },
             borderRadius: BorderRadius.circular(8),
-            hoverColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+            hoverColor: Colors.white.withValues(alpha: 0.08),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               padding: EdgeInsets.symmetric(
@@ -404,12 +389,12 @@ class Sidebar extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? primaryColor.withValues(alpha: isDark ? 0.16 : 0.08)
+                    ? const Color(0xFFD97706).withValues(alpha: 0.15)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: isSelected
-                      ? primaryColor.withValues(alpha: isDark ? 0.3 : 0.2)
+                      ? const Color(0xFFD97706).withValues(alpha: 0.32)
                       : Colors.transparent,
                   width: 1,
                 ),
@@ -420,8 +405,8 @@ class Sidebar extends StatelessWidget {
                         isSelected ? activeIcon : icon,
                         size: 19,
                         color: isSelected
-                            ? primaryColor
-                            : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF64748B)),
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFFA7B5AD),
                       ),
                     )
                   : Row(
@@ -430,8 +415,8 @@ class Sidebar extends StatelessWidget {
                           isSelected ? activeIcon : icon,
                           size: 18,
                           color: isSelected
-                              ? primaryColor
-                              : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF64748B)),
+                              ? const Color(0xFFF59E0B)
+                              : const Color(0xFFA7B5AD),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -439,10 +424,12 @@ class Sidebar extends StatelessWidget {
                             title,
                             style: TextStyle(
                               fontSize: 13,
-                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                               color: isSelected
-                                  ? (isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A))
-                                  : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                                  ? const Color(0xFFF3F6F4)
+                                  : const Color(0xFFA7B5AD),
                               letterSpacing: -0.2,
                             ),
                             maxLines: 1,
@@ -452,16 +439,19 @@ class Sidebar extends StatelessWidget {
                         if (badgeText != null) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? primaryColor.withValues(alpha: 0.15)
-                                  : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
+                                  ? const Color(0xFFD97706)
+                                      .withValues(alpha: 0.18)
+                                  : const Color(0xFF141A17),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
                                 color: isSelected
-                                    ? primaryColor.withValues(alpha: 0.3)
-                                    : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                                    ? const Color(0xFFD97706)
+                                        .withValues(alpha: 0.35)
+                                    : const Color(0xFF222C27),
                                 width: 0.8,
                               ),
                             ),
@@ -471,8 +461,8 @@ class Sidebar extends StatelessWidget {
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                                 color: isSelected
-                                    ? primaryColor
-                                    : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                                    ? const Color(0xFFF59E0B)
+                                    : const Color(0xFFA7B5AD),
                               ),
                             ),
                           ),

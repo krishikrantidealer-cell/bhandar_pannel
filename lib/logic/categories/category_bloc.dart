@@ -5,6 +5,7 @@ import 'category_state.dart';
 
 class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
   final BhandarRepository repository;
+  int _loadGeneration = 0;
 
   CategoryBloc({required this.repository}) : super(const CategoryState()) {
     on<LoadCategories>(_onLoadCategories);
@@ -15,60 +16,71 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
     add(const LoadCategories());
   }
 
-  Future<void> _onLoadCategories(LoadCategories event, Emitter<CategoryState> emit) async {
+  Future<void> _onLoadCategories(
+    LoadCategories event,
+    Emitter<CategoryState> emit,
+  ) =>
+      _refresh(emit);
+
+  Future<void> _refresh(Emitter<CategoryState> emit) async {
+    if (emit.isDone) return;
+    final generation = ++_loadGeneration;
     if (state.categories.isEmpty) {
-      emit(state.copyWith(status: CategoryStatus.loading));
+      emit(state.copyWith(status: CategoryStatus.loading, clearError: true));
     }
     try {
-      final categories = await repository.getCategories();
-      emit(state.copyWith(status: CategoryStatus.success, categories: categories));
-    } catch (e) {
-      if (state.categories.isEmpty) {
-        emit(state.copyWith(status: CategoryStatus.failure, errorMessage: e.toString()));
-      }
+      final rows = await repository.getCategories();
+      if (emit.isDone || generation != _loadGeneration) return;
+      emit(state.copyWith(
+          status: CategoryStatus.success,
+          categories: List.unmodifiable(rows),
+          clearError: true));
+    } catch (error) {
+      if (emit.isDone || generation != _loadGeneration) return;
+      _emitFailure(emit, error);
     }
   }
 
-  Future<void> _onAddCategory(AddCategoryEvent event, Emitter<CategoryState> emit) async {
-    final optimisticList = [event.category, ...state.categories];
-    emit(state.copyWith(categories: optimisticList));
+  void _emitFailure(Emitter<CategoryState> emit, Object error) {
+    if (emit.isDone) return;
+    emit(state.copyWith(
+        status: CategoryStatus.failure, errorMessage: error.toString()));
+  }
+
+  Future<void> _onAddCategory(
+    AddCategoryEvent event,
+    Emitter<CategoryState> emit,
+  ) async {
     try {
-      final created = await repository.addCategory(event.category.toJson());
-      final updatedList = [created, ...state.categories.where((c) => c.id != event.category.id && c.id != created.id)];
-      emit(state.copyWith(categories: updatedList));
-    } catch (_) {
-      try {
-        final categories = await repository.getCategories();
-        emit(state.copyWith(categories: categories));
-      } catch (_) {}
+      await repository.addCategory(event.category.toJson());
+      await _refresh(emit);
+    } catch (error) {
+      _emitFailure(emit, error);
     }
   }
 
-  Future<void> _onUpdateCategory(UpdateCategoryEvent event, Emitter<CategoryState> emit) async {
-    final optimisticList = state.categories.map((c) => c.id == event.category.id ? event.category : c).toList();
-    emit(state.copyWith(categories: optimisticList));
+  Future<void> _onUpdateCategory(
+    UpdateCategoryEvent event,
+    Emitter<CategoryState> emit,
+  ) async {
     try {
-      final updated = await repository.updateCategory(event.category.id, event.category.toJson());
-      final finalizedList = state.categories.map((c) => c.id == event.category.id ? updated : c).toList();
-      emit(state.copyWith(categories: finalizedList));
-    } catch (_) {
-      try {
-        final categories = await repository.getCategories();
-        emit(state.copyWith(categories: categories));
-      } catch (_) {}
+      await repository.updateCategory(
+          event.category.id, event.category.toJson());
+      await _refresh(emit);
+    } catch (error) {
+      _emitFailure(emit, error);
     }
   }
 
-  Future<void> _onDeleteCategory(DeleteCategoryEvent event, Emitter<CategoryState> emit) async {
-    final updatedList = state.categories.where((c) => c.id != event.categoryId).toList();
-    emit(state.copyWith(categories: updatedList));
+  Future<void> _onDeleteCategory(
+    DeleteCategoryEvent event,
+    Emitter<CategoryState> emit,
+  ) async {
     try {
       await repository.deleteCategory(event.categoryId);
-    } catch (_) {
-      try {
-        final categories = await repository.getCategories();
-        emit(state.copyWith(categories: categories));
-      } catch (_) {}
+      await _refresh(emit);
+    } catch (error) {
+      _emitFailure(emit, error);
     }
   }
 }
