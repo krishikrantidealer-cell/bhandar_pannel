@@ -5,6 +5,7 @@ import 'collection_state.dart';
 
 class CollectionBloc extends Bloc<CollectionEvent, CollectionState> {
   final BhandarRepository repository;
+  int _loadGeneration = 0;
 
   CollectionBloc({required this.repository}) : super(const CollectionState()) {
     on<LoadCollections>(_onLoadCollections);
@@ -15,60 +16,71 @@ class CollectionBloc extends Bloc<CollectionEvent, CollectionState> {
     add(const LoadCollections());
   }
 
-  Future<void> _onLoadCollections(LoadCollections event, Emitter<CollectionState> emit) async {
+  Future<void> _onLoadCollections(
+    LoadCollections event,
+    Emitter<CollectionState> emit,
+  ) =>
+      _refresh(emit);
+
+  Future<void> _refresh(Emitter<CollectionState> emit) async {
+    if (emit.isDone) return;
+    final generation = ++_loadGeneration;
     if (state.collections.isEmpty) {
-      emit(state.copyWith(status: CollectionStatus.loading));
+      emit(state.copyWith(status: CollectionStatus.loading, clearError: true));
     }
     try {
-      final collections = await repository.getCollections();
-      emit(state.copyWith(status: CollectionStatus.success, collections: collections));
-    } catch (e) {
-      if (state.collections.isEmpty) {
-        emit(state.copyWith(status: CollectionStatus.failure, errorMessage: e.toString()));
-      }
+      final rows = await repository.getCollections();
+      if (emit.isDone || generation != _loadGeneration) return;
+      emit(state.copyWith(
+          status: CollectionStatus.success,
+          collections: List.unmodifiable(rows),
+          clearError: true));
+    } catch (error) {
+      if (emit.isDone || generation != _loadGeneration) return;
+      _emitFailure(emit, error);
     }
   }
 
-  Future<void> _onAddCollection(AddCollectionEvent event, Emitter<CollectionState> emit) async {
-    final optimisticList = [event.collection, ...state.collections];
-    emit(state.copyWith(collections: optimisticList));
+  void _emitFailure(Emitter<CollectionState> emit, Object error) {
+    if (emit.isDone) return;
+    emit(state.copyWith(
+        status: CollectionStatus.failure, errorMessage: error.toString()));
+  }
+
+  Future<void> _onAddCollection(
+    AddCollectionEvent event,
+    Emitter<CollectionState> emit,
+  ) async {
     try {
-      final created = await repository.addCollection(event.collection.toJson());
-      final updatedList = [created, ...state.collections.where((c) => c.id != event.collection.id && c.id != created.id)];
-      emit(state.copyWith(collections: updatedList));
-    } catch (_) {
-      try {
-        final collections = await repository.getCollections();
-        emit(state.copyWith(collections: collections));
-      } catch (_) {}
+      await repository.addCollection(event.collection.toJson());
+      await _refresh(emit);
+    } catch (error) {
+      _emitFailure(emit, error);
     }
   }
 
-  Future<void> _onUpdateCollection(UpdateCollectionEvent event, Emitter<CollectionState> emit) async {
-    final optimisticList = state.collections.map((c) => c.id == event.collection.id ? event.collection : c).toList();
-    emit(state.copyWith(collections: optimisticList));
+  Future<void> _onUpdateCollection(
+    UpdateCollectionEvent event,
+    Emitter<CollectionState> emit,
+  ) async {
     try {
-      final updated = await repository.updateCollection(event.collection.id, event.collection.toJson());
-      final finalizedList = state.collections.map((c) => c.id == event.collection.id ? updated : c).toList();
-      emit(state.copyWith(collections: finalizedList));
-    } catch (_) {
-      try {
-        final collections = await repository.getCollections();
-        emit(state.copyWith(collections: collections));
-      } catch (_) {}
+      await repository.updateCollection(
+          event.collection.id, event.collection.toJson());
+      await _refresh(emit);
+    } catch (error) {
+      _emitFailure(emit, error);
     }
   }
 
-  Future<void> _onDeleteCollection(DeleteCollectionEvent event, Emitter<CollectionState> emit) async {
-    final updatedList = state.collections.where((c) => c.id != event.collectionId).toList();
-    emit(state.copyWith(collections: updatedList));
+  Future<void> _onDeleteCollection(
+    DeleteCollectionEvent event,
+    Emitter<CollectionState> emit,
+  ) async {
     try {
       await repository.deleteCollection(event.collectionId);
-    } catch (_) {
-      try {
-        final collections = await repository.getCollections();
-        emit(state.copyWith(collections: collections));
-      } catch (_) {}
+      await _refresh(emit);
+    } catch (error) {
+      _emitFailure(emit, error);
     }
   }
 }

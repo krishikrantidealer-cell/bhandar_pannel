@@ -1,9 +1,8 @@
 enum BannerType {
   home,
-  hero,
-  strip,
   category,
-  popup,
+  exclusive,
+  custom,
 }
 
 class BannerModel {
@@ -13,6 +12,7 @@ class BannerModel {
   final String imageUrl;
   final String? imageUrlMedium;
   final BannerType type;
+  final String? placementType;
   final String? linkType;
   final String? linkValue;
   final String? targetLink;
@@ -28,6 +28,7 @@ class BannerModel {
     required this.imageUrl,
     this.imageUrlMedium,
     this.type = BannerType.home,
+    String? placementType,
     this.linkType,
     this.linkValue,
     this.targetLink,
@@ -35,57 +36,77 @@ class BannerModel {
     this.priority = 0,
     this.isActive = true,
     this.validUntil,
-  });
+  }) : placementType = (placementType ?? type.name).trim().toUpperCase();
+
+  String get resolvedPlacement {
+    final p = placementType?.trim().toUpperCase() ?? '';
+    return p.isEmpty ? type.name.toUpperCase() : p;
+  }
 
   factory BannerModel.fromJson(Map<String, dynamic> json) {
-    BannerType bType = BannerType.home;
-    final rawType = (json['type'] ?? json['bannerType'] ?? '').toString().toLowerCase();
-    if (rawType.contains('strip')) {
-      bType = BannerType.strip;
-    } else if (rawType.contains('cat')) {
+    final rawUpper = (json['type'] ?? json['bannerType'] ?? 'HOME')
+        .toString()
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[\s-]+'), '_');
+    final BannerType bType;
+    if (rawUpper == 'EXCLUSIVE') {
+      bType = BannerType.exclusive;
+    } else if (rawUpper == 'CATEGORY') {
       bType = BannerType.category;
-    } else if (rawType.contains('pop')) {
-      bType = BannerType.popup;
-    } else if (rawType.contains('hero')) {
-      bType = BannerType.hero;
-    } else {
+    } else if (rawUpper == 'HOME' || rawUpper == 'HERO' || rawUpper.isEmpty) {
       bType = BannerType.home;
+    } else {
+      bType = BannerType.custom;
     }
 
     final lType = json['linkType']?.toString();
-    final lVal = json['linkValue']?.toString() ?? json['targetLink']?.toString() ?? json['link']?.toString() ?? json['url']?.toString();
-    final catSlug = json['categorySlug']?.toString() ?? (lType == 'category' ? lVal : null);
+    final lVal = json['linkValue']?.toString() ??
+        json['targetLink']?.toString() ??
+        json['link']?.toString() ??
+        json['url']?.toString();
+    final catSlug = json['categorySlug']?.toString() ??
+        (lType?.toLowerCase() == 'category' ? lVal : null);
+    final rawOrder = json['displayOrder'] ?? json['order'] ?? json['priority'];
 
     return BannerModel(
-      id: json['_id'] ?? json['id']?.toString() ?? '',
-      title: json['title'] ?? json['bannerTitle'] ?? 'Banner',
-      subtitle: json['subtitle'] ?? json['description'],
-      imageUrl: json['imageUrl'] ?? json['imageUrlMedium'] ?? json['image'] ?? json['bannerImage'] ?? '',
+      id: (json['_id'] ?? json['id'] ?? '').toString(),
+      title: (json['title'] ?? json['bannerTitle'] ?? 'Banner').toString(),
+      subtitle: (json['subtitle'] ?? json['description'])?.toString(),
+      imageUrl: (json['imageUrl'] ??
+              json['imageUrlMedium'] ??
+              json['image'] ??
+              json['bannerImage'] ??
+              '')
+          .toString(),
       imageUrlMedium: json['imageUrlMedium']?.toString(),
       type: bType,
+      placementType: rawUpper.isEmpty ? 'HOME' : rawUpper,
       linkType: lType,
       linkValue: lVal,
       targetLink: lVal,
       categorySlug: catSlug,
-      priority: json['order'] is int ? json['order'] : (int.tryParse(json['order']?.toString() ?? '') ?? (json['priority'] is int ? json['priority'] : int.tryParse(json['priority']?.toString() ?? '') ?? 0)),
+      priority: rawOrder is int
+          ? rawOrder
+          : (int.tryParse(rawOrder?.toString() ?? '') ?? 0),
       isActive: json['isActive'] ?? json['active'] ?? true,
-      validUntil: json['validUntil'] != null ? DateTime.tryParse(json['validUntil']) : null,
+      validUntil: json['validUntil'] != null
+          ? DateTime.tryParse(json['validUntil'])
+          : null,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        '_id': id,
         'title': title,
-        'subtitle': subtitle,
         'imageUrl': imageUrl,
-        'imageUrlMedium': imageUrlMedium,
-        'type': type.name,
-        'linkType': linkType,
-        'linkValue': linkValue,
-        'targetLink': targetLink,
-        'categorySlug': categorySlug,
-        'order': priority,
-        'priority': priority,
+        if (imageUrlMedium != null && imageUrlMedium!.isNotEmpty)
+          'imageUrlMedium': imageUrlMedium,
+        'type': resolvedPlacement,
+        'linkType': (linkType == null || linkType!.trim().isEmpty)
+            ? 'NONE'
+            : linkType!.trim().toUpperCase(),
+        'linkValue': linkValue ?? '',
+        'displayOrder': priority,
         'isActive': isActive,
       };
 
@@ -96,6 +117,7 @@ class BannerModel {
     String? imageUrl,
     String? imageUrlMedium,
     BannerType? type,
+    String? placementType,
     String? linkType,
     String? linkValue,
     String? targetLink,
@@ -111,6 +133,8 @@ class BannerModel {
       imageUrl: imageUrl ?? this.imageUrl,
       imageUrlMedium: imageUrlMedium ?? this.imageUrlMedium,
       type: type ?? this.type,
+      placementType: placementType ??
+          (type != null ? type.name.toUpperCase() : this.placementType),
       linkType: linkType ?? this.linkType,
       linkValue: linkValue ?? this.linkValue,
       targetLink: targetLink ?? this.targetLink,
@@ -120,4 +144,10 @@ class BannerModel {
       validUntil: validUntil ?? this.validUntil,
     );
   }
+}
+class BannerImageUpload {
+  final String imageUrl;
+  final String imageUrlMedium;
+
+  const BannerImageUpload(this.imageUrl, this.imageUrlMedium);
 }

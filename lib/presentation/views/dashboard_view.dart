@@ -1,610 +1,935 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/routing/route_paths.dart';
+import 'package:intl/intl.dart';
 import '../../core/utils/formatters.dart';
-import '../../logic/theme/theme_bloc.dart';
-import '../../logic/theme/theme_state.dart';
+import '../../logic/auth/auth_bloc.dart';
 import '../../logic/dashboard/dashboard_bloc.dart';
+import '../../logic/dashboard/dashboard_event.dart';
 import '../../logic/dashboard/dashboard_state.dart';
-import '../../models/order_model.dart';
-import '../widgets/stat_card.dart';
-import '../widgets/shimmer_loading.dart';
+import '../../models/dashboard_stats.dart';
+import '../widgets/dashboard/dashboard_components.dart';
+import '../widgets/dashboard/dashboard_charts.dart';
+import '../widgets/image_preview.dart';
 
-class DashboardView extends StatelessWidget {
+class DashboardView extends StatefulWidget {
   const DashboardView({super.key});
+  @override
+  State<DashboardView> createState() => _DashboardViewState();
+}
+
+class _DashboardViewState extends State<DashboardView> {
+  final _search = TextEditingController();
+  final _operationsKey = GlobalKey();
+  final _analyticsKey = GlobalKey();
+  Timer? _debounce;
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final bloc = context.read<DashboardBloc>();
+    final filters = bloc.state.filters;
+    _search.text = filters['search'] ?? '';
+    if (filters.containsKey('stock')) {
+      _tab = 2;
+    } else if (filters.containsKey('attention')) {
+      _tab = 1;
+    }
+    if (bloc.state.status == DashboardStatus.failure ||
+        (bloc.state.status == DashboardStatus.initial &&
+            !bloc.state.isLoading)) {
+      bloc.add(const LoadDashboardData());
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _load(Map<String, String?> changes, {bool resetPage = true}) {
+    final filters =
+        Map<String, String>.from(context.read<DashboardBloc>().state.filters);
+    for (final entry in changes.entries) {
+      if (entry.value == null || entry.value!.isEmpty) {
+        filters.remove(entry.key);
+      } else {
+        filters[entry.key] = entry.value!;
+      }
+    }
+    if (resetPage) filters.remove('page');
+    context.read<DashboardBloc>().add(LoadDashboardData(filters: filters));
+  }
+
+  void _showOperations(int tab, {String? reason, bool out = false}) {
+    _debounce?.cancel();
+    _search.clear();
+    setState(() => _tab = tab);
+    _load({
+      'search': null,
+      'status': null,
+      'attention': reason,
+      'stock': out ? 'out' : null
+    });
+    final target = _operationsKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(target,
+          duration: const Duration(milliseconds: 300));
+    }
+  }
+
+  Future<void> _period(String? value) async {
+    if (value == null) return;
+    if (value != 'custom') {
+      _load({'period': value, 'from': null, 'to': null});
+      return;
+    }
+    final fromCurrent =
+        DateTime.tryParse(context.read<DashboardBloc>().state.stats.periodFrom);
+    final toCurrent =
+        DateTime.tryParse(context.read<DashboardBloc>().state.stats.periodTo);
+    final range = await showDashboardDateRangeDialog(
+      context,
+      initialRange: (fromCurrent != null && toCurrent != null)
+          ? DateTimeRange(start: fromCurrent, end: toCurrent)
+          : null,
+    );
+    if (!mounted || range == null) return;
+    _load({
+      'period': 'custom',
+      'from': DateFormat('yyyy-MM-dd').format(range.start),
+      'to': DateFormat('yyyy-MM-dd').format(range.end)
+    });
+  }
+
+  void _selectMonth(int month) {
+    final now =
+        DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    if (month < 1 || month > now.month) return;
+    final from = DateTime.utc(now.year, month, 1);
+    final monthEnd = DateTime.utc(now.year, month + 1, 0);
+    final todayIst = DateTime.utc(now.year, now.month, now.day);
+    final to = monthEnd.isAfter(todayIst) ? todayIst : monthEnd;
+    _load({
+      'period': 'custom',
+      'from': DateFormat('yyyy-MM-dd').format(from),
+      'to': DateFormat('yyyy-MM-dd').format(to),
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, themeState) {
-        return BlocBuilder<DashboardBloc, DashboardState>(
-          builder: (context, dashboardState) {
-            final stats = dashboardState.stats;
-            final orders = dashboardState.recentOrders;
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final name = context
+        .select((AuthBloc bloc) => bloc.state.currentUser?.name.trim() ?? '');
+    return BlocBuilder<DashboardBloc, DashboardState>(
+        builder: (context, state) {
+      final stats = state.stats;
+      final hasData = stats.generatedAt != null;
+      return LayoutBuilder(builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 650;
+        return SingleChildScrollView(
+            padding: EdgeInsets.all(narrow ? 16 : 28),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Welcome Banner
-                  Container(
-                    padding: const EdgeInsets.all(24),
+                  _header(state, narrow, name),
+                  if (state.isLoading)
+                    const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: LinearProgressIndicator(minHeight: 3)),
+                  if (state.isLoading && hasData)
+                    const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                            'Updating filters... Showing the previous snapshot until loading completes.',
+                            style: TextStyle(fontSize: 12))),
+                  if (state.status == DashboardStatus.failure)
+                    Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: DashboardPanel(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(
+                                  hasData
+                                      ? 'Could not refresh. The previous snapshot is shown below.'
+                                      : 'Dashboard could not be loaded.',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700)),
+                              Text(state.errorMessage ?? 'Please try again.'),
+                              TextButton.icon(
+                                  onPressed: () => _load({}, resetPage: false),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry')),
+                            ]))),
+                  if (!hasData && state.status != DashboardStatus.failure)
+                    const Padding(
+                        padding: EdgeInsets.all(64),
+                        child: Center(child: CircularProgressIndicator())),
+                  if (hasData) ...[
+                    const SizedBox(height: 16),
+                    _metrics(stats, constraints.maxWidth),
+                    const SizedBox(height: 18),
+                    Container(
+                        key: _operationsKey, child: _operations(state, narrow)),
+                    const SizedBox(height: 22),
+                    Container(
+                        key: _analyticsKey,
+                        child: DashboardTrendChart(
+                          stats: stats,
+                          filters: state.filters,
+                          onPeriodChanged: _period,
+                          onMonthSelected: _selectMonth,
+                          onCustomRange: () => _period('custom'),
+                        )),
+                    const SizedBox(height: 22),
+                    _topProducts(stats),
+                    const SizedBox(height: 22),
+                    _commerceHealth(stats, constraints.maxWidth > 950),
+                  ],
+                ]));
+      });
+    });
+  }
+
+  String _formatPeriodRange(String fromRaw, String toRaw) {
+    final from = DateTime.tryParse(fromRaw);
+    final to = DateTime.tryParse(toRaw);
+    if (from == null || to == null) return '$fromRaw – $toRaw';
+    if (from.year == to.year) {
+      return '${DateFormat('MMM d').format(from)} – ${DateFormat('MMM d, yyyy').format(to)}';
+    }
+    return '${DateFormat('MMM d, yyyy').format(from)} – ${DateFormat('MMM d, yyyy').format(to)}';
+  }
+
+  Widget _header(DashboardState state, bool narrow, String name) {
+    final now =
+        DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    final greeting = now.hour < 12
+        ? 'Good morning'
+        : now.hour < 17
+            ? 'Good afternoon'
+            : 'Good evening';
+    final updatedIst = state.stats.generatedAt
+        ?.toUtc()
+        .add(const Duration(hours: 5, minutes: 30));
+    final title =
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('$greeting, ${name.isEmpty ? 'Admin' : name}',
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: narrow ? 24 : 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.5)),
+      const SizedBox(height: 6),
+      const Text("Here's what's happening with your store today.",
+          style: TextStyle(color: Color(0xFFE0F0E7), fontSize: 13.5)),
+      const SizedBox(height: 18),
+      Text(
+          updatedIst == null
+              ? 'Loading store overview'
+              : 'Last updated: ${DateFormat('h:mm a').format(updatedIst)}',
+          style: const TextStyle(color: Color(0xFFD0EBDD), fontSize: 12)),
+    ]);
+    final controls = Column(
+        crossAxisAlignment:
+            narrow ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        children: [
+          Text(DateFormat('EEEE, d MMMM yyyy').format(now),
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                    height: 42,
+                    width: 186,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          themeState.currentPalette.primary,
-                          themeState.currentPalette.secondary,
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(themeState.borderRadius),
-                      boxShadow: [
-                        BoxShadow(
-                          color: themeState.currentPalette.primary.withValues(alpha: 0.25),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Welcome to ${themeState.brandName} Portal',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                themeState.tagline,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        ElevatedButton.icon(
-                          onPressed: () => context.go(RoutePaths.products),
-                          icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
-                          label: const Text('Manage Catalog'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: themeState.currentPalette.primary,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.calendar_today_outlined,
+                          size: 15, color: Color(0xFF183D2B)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                  isExpanded: true,
+                                  key: const ValueKey('dashboard-period'),
+                                  value: state.filters['period'] ?? '7d',
+                                  dropdownColor: Colors.white,
+                                  icon: const Icon(Icons.keyboard_arrow_down,
+                                      size: 18, color: Color(0xFF183D2B)),
+                                  style: const TextStyle(
+                                      color: Color(0xFF183D2B),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 'today',
+                                        child: Text('Today',
+                                            overflow: TextOverflow.ellipsis)),
+                                    DropdownMenuItem(
+                                        value: '7d',
+                                        child: Text('Last 7 days',
+                                            overflow: TextOverflow.ellipsis)),
+                                    DropdownMenuItem(
+                                        value: '30d',
+                                        child: Text('Last 30 days',
+                                            overflow: TextOverflow.ellipsis)),
+                                    DropdownMenuItem(
+                                        value: 'custom',
+                                        child: Text('Custom range',
+                                            overflow: TextOverflow.ellipsis))
+                                  ],
+                                  onChanged: _period))),
+                    ])),
+                SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: IconButton(
+                        tooltip: 'Refresh dashboard',
+                        onPressed: state.isLoading
+                            ? null
+                            : () => _load({}, resetPage: false),
+                        style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFFF5A623),
+                            disabledBackgroundColor:
+                                const Color(0xFFF5A623).withValues(alpha: .55),
+                            foregroundColor: const Color(0xFF183D2B),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10))),
+                        icon: const Icon(Icons.refresh_rounded, size: 20))),
+                if (state.filters['period'] == 'custom')
+                  SizedBox(
+                      width: 42,
+                      height: 42,
+                      child: IconButton.filledTonal(
+                          tooltip: 'Change custom dates',
+                          onPressed: () => _period('custom'),
+                          style: IconButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10))),
+                          icon: const Icon(Icons.edit_calendar, size: 19))),
+              ]),
+          if (state.stats.periodFrom.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                    _formatPeriodRange(
+                        state.stats.periodFrom, state.stats.periodTo),
+                    style: const TextStyle(
+                        color: Color(0xFFD0EBDD), fontSize: 12))),
+        ]);
+    return Container(
+        padding: EdgeInsets.symmetric(
+            horizontal: narrow ? 20 : 26, vertical: narrow ? 18 : 22),
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: const LinearGradient(
+                colors: [Color(0xFF103A28), Color(0xFF23864D)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight)),
+        child: narrow
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [title, const SizedBox(height: 24), controls])
+            : Row(children: [
+                Expanded(child: title),
+                const SizedBox(width: 20),
+                controls
+              ]));
+  }
 
-                  const SizedBox(height: 24),
+  Widget _metrics(DashboardStats s, double width) {
+    final columns = width >= 960
+        ? 6
+        : width >= 600
+            ? 3
+            : width >= 380
+                ? 2
+                : 1;
+    final cards = [
+      DashboardMetric(
+          label: 'Net online revenue',
+          value: AppFormatters.formatCompactCurrency(s.totalNetOnlineRevenue),
+          detail: 'Selected period · excludes COD',
+          icon: Icons.currency_rupee,
+          color: const Color(0xFF10B981),
+          onTap: () {
+            final target = _analyticsKey.currentContext;
+            if (target != null) {
+              Scrollable.ensureVisible(target,
+                  duration: const Duration(milliseconds: 300));
+            }
+          }),
+      DashboardMetric(
+          label: 'Orders',
+          value: AppFormatters.formatNumber(s.totalOrders),
+          detail: 'Placed in selected period',
+          icon: Icons.shopping_bag_outlined,
+          color: const Color(0xFF10B981),
+          selected: _tab == 0,
+          onTap: () => _showOperations(0)),
+      DashboardMetric(
+          label: 'Customers',
+          value: AppFormatters.formatNumber(s.totalCustomers),
+          detail:
+              '${AppFormatters.formatNumber(s.newCustomers)} joined in selected period',
+          icon: Icons.people_outline,
+          color: const Color(0xFF10B981),
+          onTap: () => context.go('/customers')),
+      DashboardMetric(
+          label: 'Needs attention',
+          value: AppFormatters.formatNumber(s.attentionOrderCount),
+          detail: 'Current backlog · all dates',
+          icon: Icons.flag_outlined,
+          color: const Color(0xFFF59E0B),
+          selected: _tab == 1,
+          onTap: () => _showOperations(1)),
+      DashboardMetric(
+          label: 'Active products',
+          value: AppFormatters.formatNumber(s.totalProducts),
+          detail:
+              'Current · ${AppFormatters.formatNumber(s.activeCategories)} active categories',
+          icon: Icons.inventory_2_outlined,
+          color: const Color(0xFF10B981),
+          onTap: () => context.go('/products')),
+      DashboardMetric(
+          label: 'Low stock',
+          value: AppFormatters.formatNumber(s.lowStockVariantCount),
+          detail:
+              'Below 10 units · includes ${AppFormatters.formatNumber(s.outOfStockVariantCount)} empty',
+          icon: Icons.warning_amber_rounded,
+          color: const Color(0xFFEF4444),
+          selected: _tab == 2,
+          onTap: () => _showOperations(2)),
+    ];
 
-                  // Stat Cards Grid
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final double width = constraints.maxWidth;
-                      int crossAxisCount = 4;
-                      if (width < 600) {
-                        crossAxisCount = 1;
-                      } else if (width < 1000) {
-                        crossAxisCount = 2;
-                      }
-
-                      final itemWidth = (width - ((crossAxisCount - 1) * 16)) / crossAxisCount;
-
-                      if (dashboardState.isLoading) {
-                        return Wrap(
-                          spacing: 16,
-                          runSpacing: 16,
-                          children: List.generate(
-                            4,
-                            (index) => SizedBox(
-                              width: itemWidth,
-                              child: const StatCardSkeleton(),
-                            ),
-                          ),
-                        );
-                      }
-
-                      return Wrap(
-                        spacing: 16,
-                        runSpacing: 16,
-                        children: [
-                          SizedBox(
-                            width: itemWidth,
-                            child: StatCard(
-                              title: 'Total Revenue',
-                              value: AppFormatters.formatCurrency(stats.totalRevenue),
-                              icon: Icons.currency_rupee_rounded,
-                              iconColor: const Color(0xFF10B981),
-                              trend: '+18.4% vs last week',
-                              isTrendPositive: true,
-                            ),
-                          ),
-                          SizedBox(
-                            width: itemWidth,
-                            child: StatCard(
-                              title: 'Total Orders',
-                              value: AppFormatters.formatNumber(stats.totalOrders),
-                              icon: Icons.shopping_bag_rounded,
-                              iconColor: const Color(0xFF3B82F6),
-                              trend: '+12 new today',
-                              isTrendPositive: true,
-                            ),
-                          ),
-                          SizedBox(
-                            width: itemWidth,
-                            child: StatCard(
-                              title: 'Active Products',
-                              value: AppFormatters.formatNumber(stats.totalProducts),
-                              icon: Icons.inventory_2_rounded,
-                              iconColor: const Color(0xFF8B5CF6),
-                              subtitle: 'Across ${stats.activeCategories} categories',
-                            ),
-                          ),
-                          SizedBox(
-                            width: itemWidth,
-                            child: StatCard(
-                              title: 'Low Stock Alerts',
-                              value: '${stats.lowStockProducts}',
-                              icon: Icons.warning_amber_rounded,
-                              iconColor: const Color(0xFFEF4444),
-                              trend: stats.lowStockProducts > 0 ? 'Requires attention' : 'Healthy stock',
-                              isTrendPositive: stats.lowStockProducts == 0,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Analytics Chart & Low Stock Section
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isWide = constraints.maxWidth > 900;
-                      return isWide
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(flex: 3, child: _buildRevenueChart(context, themeState, isDark)),
-                                const SizedBox(width: 24),
-                                Expanded(flex: 2, child: _buildQuickActions(context, isDark)),
-                              ],
-                            )
-                          : Column(
-                              children: [
-                                _buildRevenueChart(context, themeState, isDark),
-                                const SizedBox(height: 24),
-                                _buildQuickActions(context, isDark),
-                              ],
-                            );
-                    },
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Recent Orders Section
-                  _buildRecentOrders(context, orders, isDark, dashboardState.isLoading),
-                ],
-              ),
-            );
-          },
+    const spacing = 10.0;
+    final rows = <Widget>[];
+    for (var i = 0; i < cards.length; i += columns) {
+      final rowCards = cards.skip(i).take(columns).toList();
+      final rowChildren = <Widget>[];
+      for (var j = 0; j < columns; j++) {
+        if (j > 0) rowChildren.add(const SizedBox(width: spacing));
+        rowChildren.add(
+          Expanded(
+            child: j < rowCards.length ? rowCards[j] : const SizedBox.shrink(),
+          ),
         );
-      },
+      }
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: spacing));
+      rows.add(IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rowChildren,
+        ),
+      ));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
     );
   }
 
-  Widget _buildRevenueChart(
-    BuildContext context,
-    ThemeState themeState,
-    bool isDark,
-  ) {
-    final theme = Theme.of(context);
-    final points = [
-      FlSpot(0, 38.4),
-      FlSpot(1, 45.2),
-      FlSpot(2, 51.8),
-      FlSpot(3, 49.1),
-      FlSpot(4, 62.4),
-      FlSpot(5, 74.2),
-      FlSpot(6, 63.4),
-    ];
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Weekly Sales & Revenue Trend (₹ in Thousands)',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Live orders aggregated from Bhandar backend',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: themeState.currentPalette.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'Last 7 Days',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: themeState.currentPalette.primary,
-                    ),
-                  ),
-                ),
-              ],
+  Widget _operations(DashboardState state, bool narrow) {
+    final s = state.stats;
+    final orders =
+        (_tab == 0 ? s.recentOrders : s.attentionRows).take(10).toList();
+    final lowStock = s.lowStockVariants.take(10).toList();
+    return DashboardPanel(
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+            child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 4,
+                children: [
+              const Text('Operations overview',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              DashboardBadge(
+                  label: const [
+                    'Recent orders',
+                    'Needs attention',
+                    'Low stock'
+                  ][_tab],
+                  color: const [
+                    Color(0xFF3B82F6),
+                    Color(0xFFF59E0B),
+                    Color(0xFFEF4444)
+                  ][_tab]),
+            ])),
+        TextButton(
+            onPressed: () => context.go(_tab == 2 ? '/products' : '/orders'),
+            child: const Text('View all →'))
+      ]),
+      const SizedBox(height: 14),
+      _operationsToolbar(state, narrow),
+      const SizedBox(height: 14),
+      if (_tab != 0) ...[
+        Text(
+            _tab == 1
+                ? 'Current backlog across all dates. Oldest updated orders first.'
+                : 'Current active variants with fewer than 10 units.',
+            style: const TextStyle(fontSize: 12)),
+        const SizedBox(height: 14),
+      ],
+      if (state.isLoading) const LinearProgressIndicator(minHeight: 2),
+      if ((_tab == 2 ? lowStock.isEmpty : orders.isEmpty))
+        const Padding(
+            padding: EdgeInsets.all(36),
+            child: Center(child: Text('No records match these filters.')))
+      else if (_tab == 2)
+        ...lowStock.map((v) => ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            leading: ImagePreview(
+              url: v.imageUrl.isNotEmpty ? v.imageUrl : null,
+              width: 42,
+              height: 42,
+              borderRadius: 8,
+              enableEnlarge: false,
+              title: v.title,
             ),
-            const SizedBox(height: 24),
-            SizedBox(
-              height: 220,
-              child: LineChart(
-                LineChartData(
-                  gridData: FlGridData(
-                    show: true,
-                    drawVerticalLine: false,
-                    getDrawingHorizontalLine: (value) => FlLine(
-                      color: isDark
-                          ? const Color(0xFF334155).withValues(alpha: 0.5)
-                          : const Color(0xFFE2E8F0),
-                      strokeWidth: 1,
-                    ),
+            title: Text(
+              v.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+            ),
+            subtitle: Text(
+              '${v.variantLabel} · ${v.sku}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: DashboardBadge(
+                label: v.stock <= 0
+                    ? 'Out of stock'
+                    : '${AppFormatters.formatNumber(v.stock)} left',
+                color: v.stock <= 0
+                    ? const Color(0xFFEF4444)
+                    : const Color(0xFFF59E0B)),
+            onTap: () =>
+                context.push('/products/${Uri.encodeComponent(v.productId)}')))
+      else
+        DashboardOrdersTable(
+            orders: orders, narrow: narrow, attention: _tab == 1),
+    ]));
+  }
+
+  Widget _operationsToolbar(DashboardState state, bool narrow) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: .22)),
+    );
+    final focusedBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: scheme.primary, width: 1.4),
+    );
+    InputDecoration fieldDecoration({
+      required String hint,
+      required IconData icon,
+      Widget? suffixIcon,
+    }) =>
+        InputDecoration(
+          counterText: '',
+          hintText: hint,
+          hintStyle: TextStyle(
+            fontSize: 13,
+            color: scheme.onSurfaceVariant.withValues(alpha: .8),
+          ),
+          filled: true,
+          fillColor: scheme.surface,
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          prefixIcon: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 40, minHeight: 40),
+          suffixIcon: suffixIcon,
+          border: border,
+          enabledBorder: border,
+          focusedBorder: focusedBorder,
+        );
+
+    final searchField = SizedBox(
+      width: narrow ? double.infinity : 320,
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _search,
+        builder: (context, value, _) => TextField(
+          controller: _search,
+          maxLength: 100,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          decoration: fieldDecoration(
+            hint: _tab == 2
+                ? 'Search product or SKU...'
+                : 'Search order, name or phone...',
+            icon: Icons.search_rounded,
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: () {
+                      _debounce?.cancel();
+                      _search.clear();
+                      _load({'search': null});
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 17),
                   ),
-                  titlesData: FlTitlesData(
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 36,
-                        getTitlesWidget: (value, meta) => Text(
-                          '${value.toInt()}k',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                          ),
-                        ),
-                      ),
-                    ),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        getTitlesWidget: (value, meta) {
-                          const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-                          final idx = value.toInt();
-                          if (idx >= 0 && idx < days.length) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 8.0),
-                              child: Text(
-                                days[idx],
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                ),
-                              ),
-                            );
-                          }
-                          return const Text('');
-                        },
-                      ),
-                    ),
-                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          ),
+          onChanged: (text) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 350),
+                () => _load({'search': text.trim()}));
+          },
+        ),
+      ),
+    );
+
+    final statusDropdown = SizedBox(
+      width: narrow ? double.infinity : 200,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('status-${state.filters['status']}'),
+        initialValue: state.filters['status'] ?? '',
+        isExpanded: true,
+        icon: Icon(Icons.keyboard_arrow_down_rounded,
+            size: 18, color: scheme.onSurfaceVariant),
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+        decoration: fieldDecoration(
+          hint: 'All statuses',
+          icon: Icons.filter_list_rounded,
+        ),
+        items: const [
+          '',
+          'PENDING',
+          'CONFIRMED',
+          'SHIPPED',
+          'DELIVERED',
+          'HOLD',
+          'CANCELLED',
+          'REFUNDED',
+          'FAILED',
+        ]
+            .map((v) => DropdownMenuItem(
+                  value: v,
+                  child: Text(
+                    v.isEmpty ? 'All statuses' : dashboardLabel(v),
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  borderData: FlBorderData(show: false),
-                  lineBarsData: [
-                    LineChartBarData(
-                      spots: points,
-                      isCurved: true,
-                      color: themeState.currentPalette.primary,
-                      barWidth: 3,
-                      isStrokeCapRound: true,
-                      dotData: const FlDotData(show: true),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        gradient: LinearGradient(
-                          colors: [
-                            themeState.currentPalette.primary.withValues(alpha: 0.3),
-                            themeState.currentPalette.primary.withValues(alpha: 0.0),
-                          ],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                        ),
-                      ),
+                ))
+            .toList(),
+        onChanged: (v) => _load({'status': v}),
+      ),
+    );
+
+    final reasonDropdown = SizedBox(
+      width: narrow ? double.infinity : 210,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('reason-${state.filters['attention']}'),
+        initialValue: state.filters['attention'] ?? '',
+        isExpanded: true,
+        icon: Icon(Icons.keyboard_arrow_down_rounded,
+            size: 18, color: scheme.onSurfaceVariant),
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+        decoration: fieldDecoration(
+          hint: 'All reasons',
+          icon: Icons.flag_outlined,
+        ),
+        items: const ['', 'PENDING_FULFILLMENT', 'HOLD', 'RETURN_REQUESTED']
+            .map((v) => DropdownMenuItem(
+                  value: v,
+                  child: Text(
+                    v.isEmpty ? 'All reasons' : dashboardLabel(v),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ))
+            .toList(),
+        onChanged: (v) => _load({'attention': v}),
+      ),
+    );
+
+    final hasFilters = _search.text.trim().isNotEmpty ||
+        (state.filters['status']?.isNotEmpty ?? false) ||
+        (state.filters['attention']?.isNotEmpty ?? false) ||
+        state.filters['stock'] == 'out';
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: isDark ? .03 : .025),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .14)),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          searchField,
+          if (_tab != 2) statusDropdown,
+          if (_tab == 1) reasonDropdown,
+          if (_tab == 2)
+            FilterChip(
+              label: const Text('Out of stock only'),
+              selected: state.filters['stock'] == 'out',
+              onSelected: (v) => _load({'stock': v ? 'out' : null}),
+            ),
+          if (hasFilters)
+            TextButton.icon(
+              onPressed: () {
+                _debounce?.cancel();
+                _search.clear();
+                _load({
+                  'search': null,
+                  'status': null,
+                  'attention': null,
+                  'stock': null,
+                });
+              },
+              icon: const Icon(Icons.restart_alt_rounded, size: 16),
+              label: const Text('Reset'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _topProducts(DashboardStats s) {
+    final top5 = s.topProducts.take(5).toList();
+    return DashboardPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Top-selling products',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Top 5 most ordered products',
+                      style: TextStyle(fontSize: 12),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickActions(
-    BuildContext context,
-    bool isDark,
-  ) {
-    final theme = Theme.of(context);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Quick Shortcuts',
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 16),
-            _buildActionTile(
-              icon: Icons.add_box_rounded,
-              title: 'Add New Product',
-              subtitle: 'Create product with variants & pricing',
-              color: const Color(0xFF10B981),
-              onTap: () => context.go(RoutePaths.products),
-            ),
-            const SizedBox(height: 10),
-            _buildActionTile(
-              icon: Icons.category_rounded,
-              title: 'Organize Categories',
-              subtitle: 'Update banners, catalogs & subcategories',
-              color: const Color(0xFF3B82F6),
-              onTap: () => context.go(RoutePaths.categories),
-            ),
-            const SizedBox(height: 10),
-            _buildActionTile(
-              icon: Icons.local_offer_rounded,
-              title: 'Create Coupon Code',
-              subtitle: 'Add promotional percentage or flat discounts',
-              color: const Color(0xFFF59E0B),
-              onTap: () => context.go(RoutePaths.coupons),
-            ),
-            const SizedBox(height: 10),
-            _buildActionTile(
-              icon: Icons.palette_rounded,
-              title: 'Live Theme Studio',
-              subtitle: 'Customize branding, colors and fonts',
-              color: const Color(0xFF8B5CF6),
-              onTap: () => context.go(RoutePaths.settings),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
+              TextButton(
+                onPressed: () => context.go('/products'),
+                child: const Text('View all →'),
               ),
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (top5.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Center(
+                child: Text('No eligible product sales in this period.'),
+              ),
+            )
+          else
+            DashboardTopProductsTable(products: top5),
+        ],
+      ),
+    );
+  }
+
+  Widget _commerceHealth(DashboardStats s, bool wide) => DashboardColumns(
+        wide: wide,
+        left: DashboardPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Payments & COD overview',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Online amounts use orders placed in this period. Unsettled refunds are current; completed transfers use transfer date.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              _moneyRow('Online captured', s.payments.onlineCaptured),
+              _moneyRow('Gateway refunds observed', s.payments.onlineRefunded),
+              _moneyRow(
+                  'Net online after gateway refunds', s.totalNetOnlineRevenue),
+              const Divider(height: 20),
+              _moneyRow('COD due at order placement', s.payments.codDue),
+              _moneyRow('Recorded COD collected', s.payments.codCollected),
+              _moneyRow(
+                'Unsettled manual refunds (${s.pendingManualRefundCount})',
+                s.payments.pendingManualRefunds,
+              ),
+              _moneyRow('Manual transfers completed in period',
+                  s.payments.completedManualRefunds),
+              const Divider(height: 20),
+              _moneyRow(
+                'Average net / retained-payment order',
+                s.averageNetOnlineRevenuePerPaidOrder,
+              ),
+            ],
+          ),
+        ),
+        right: DashboardPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Operations, content & readiness',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Current store queues, published content and service readiness.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                  ActionChip(
+                    avatar:
+                        const Icon(Icons.assignment_late_outlined, size: 16),
+                    label: Text('Offline cases: ${s.openOfflineCaseCount}'),
+                    onPressed: () => context.go('/orders'),
                   ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                  ActionChip(
+                    avatar: const Icon(Icons.local_shipping_outlined, size: 16),
+                    label: Text('Shipment issues: ${s.shipmentIssueCount}'),
+                    onPressed: () => context.go('/orders'),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.rate_review_outlined, size: 16),
+                    label: Text('Pending reviews: ${s.pendingReviews}'),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.inventory_outlined, size: 16),
+                    label: Text('Inactive products: ${s.inactiveProducts}'),
+                    onPressed: () => context.go('/products'),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.person_off_outlined, size: 16),
+                    label: Text('Restricted customers: ${s.blockedCustomers}'),
+                    onPressed: () => context.go('/customers'),
                   ),
                 ],
               ),
-            ),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Color(0xFF94A3B8)),
-          ],
+              const Divider(height: 22),
+              Text(
+                'Coupons: ${s.activeCoupons} active · ${s.scheduledCoupons} scheduled · ${s.expiredCoupons} expired',
+                style: const TextStyle(
+                    fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Content: ${s.activeBanners} active banners · ${s.publishedBlogs} published / ${s.draftBlogs} draft blogs',
+                style: const TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Storefront: ${s.hasPublishedStorefront ? 'Published' : 'Unpublished'}${s.hasDraftStorefront ? ' · Draft ready' : ''}',
+                style: const TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => context.go('/coupons'),
+                    child: const Text('Coupons →'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.go('/banners'),
+                    child: const Text('Banners →'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.go('/support-policies'),
+                    child: const Text('Support & Policies →'),
+                  ),
+                ],
+              ),
+              const Divider(height: 20),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _readinessBadge('MongoDB connection', s.readiness.mongodb,
+                      activeLabel: 'Connected', inactiveLabel: 'Unavailable'),
+                  _readinessBadge('Redis connection', s.readiness.redis,
+                      activeLabel: 'Connected', inactiveLabel: 'Unavailable'),
+                  _readinessBadge('Catalog GCS', s.readiness.gcsConfigured,
+                      activeLabel: 'Configured',
+                      inactiveLabel: 'Not configured'),
+                  _readinessBadge('Review GCS', s.readiness.reviewGcsConfigured,
+                      activeLabel: 'Configured',
+                      inactiveLabel: 'Not configured'),
+                  _readinessBadge('Razorpay', s.readiness.razorpayConfigured,
+                      activeLabel: 'Configured',
+                      inactiveLabel: 'Not configured'),
+                  _readinessBadge('Shipping operations',
+                      s.readiness.shippingOperationsConfigured,
+                      activeLabel: 'Configured',
+                      inactiveLabel: 'Not configured'),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _buildRecentOrders(
-    BuildContext context,
-    List<OrderModel> orders,
-    bool isDark,
-    bool isLoading,
-  ) {
-    final theme = Theme.of(context);
-    final recent = orders.take(5).toList();
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _moneyRow(String label, double amount) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Recent Farmer Orders',
-                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => context.go(RoutePaths.orders),
-                  child: const Text('View All Orders'),
-                ),
-              ],
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+            const SizedBox(width: 12),
+            Text(
+              AppFormatters.formatCurrency(amount),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
-            const SizedBox(height: 12),
-            if (isLoading)
-              Shimmer(
-                child: Column(
-                  children: List.generate(
-                    4,
-                    (index) => Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: theme.dividerTheme.color ?? Colors.grey.withValues(alpha: 0.2),
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const SkeletonBox(width: 36, height: 36, borderRadius: 8),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: const [
-                                SkeletonBox(width: 110, height: 13, borderRadius: 3),
-                                SizedBox(height: 5),
-                                SkeletonBox(width: 160, height: 10, borderRadius: 3),
-                              ],
-                            ),
-                          ),
-                          const SkeletonBadge(width: 70, height: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            else if (recent.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24.0),
-                child: Center(child: Text('No orders yet')),
-              )
-            else
-              ...recent.map((order) {
-                final status = order.status;
-                final statusBadge = Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: status.badgeBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: status.badgeFg.withValues(alpha: 0.25),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Text(
-                    status.label,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: status.badgeFg,
-                    ),
-                  ),
-                );
-
-                return Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: theme.dividerTheme.color ?? Colors.grey.withValues(alpha: 0.2),
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.receipt_long_rounded, size: 18),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              order.orderNumber,
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                            ),
-                            Text(
-                              '${order.customerName} • ${order.items.length} items',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        AppFormatters.formatCurrency(order.totalAmount),
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                      ),
-                      const SizedBox(width: 16),
-                      statusBadge,
-                    ],
-                  ),
-                );
-              }),
           ],
         ),
-      ),
-    );
-  }
+      );
+
+  Widget _readinessBadge(String label, bool ok,
+          {required String activeLabel, required String inactiveLabel}) =>
+      DashboardBadge(
+        label: '$label: ${ok ? activeLabel : inactiveLabel}',
+        color: ok ? const Color(0xFF16834B) : const Color(0xFFB63434),
+      );
 }

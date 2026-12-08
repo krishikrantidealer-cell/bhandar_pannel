@@ -42,11 +42,11 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final defaultBaseColor = isDark
-        ? const Color(0xFF1E293B) // Dark slate
+        ? const Color(0xFF141A17) // Dark slate
         : const Color(0xFFE2E8F0); // Light slate 200
 
     final defaultHighlightColor = isDark
-        ? const Color(0xFF334155) // Dark slate 700
+        ? const Color(0xFF222C27) // Dark slate 700
         : const Color(0xFFF8FAFC); // Light slate 50
 
     final base = widget.baseColor ?? defaultBaseColor;
@@ -111,7 +111,7 @@ class SkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    final defaultColor = isDark ? const Color(0xFF141A17) : const Color(0xFFE2E8F0);
 
     return Container(
       width: width,
@@ -138,7 +138,7 @@ class SkeletonCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    final defaultColor = isDark ? const Color(0xFF141A17) : const Color(0xFFE2E8F0);
 
     return Container(
       width: size,
@@ -167,7 +167,7 @@ class SkeletonBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    final defaultColor = isDark ? const Color(0xFF141A17) : const Color(0xFFE2E8F0);
 
     return Container(
       width: width,
@@ -237,7 +237,7 @@ class TableSkeletonRows extends StatelessWidget {
             decoration: BoxDecoration(
               color: isEven
                   ? Colors.transparent
-                  : (isDark ? const Color(0xFF0F172A).withValues(alpha: 0.3) : const Color(0xFFF8FAFC)),
+                  : (isDark ? const Color(0xFF0B0F0D).withValues(alpha: 0.3) : const Color(0xFFF8FAFC)),
               border: Border(
                 bottom: BorderSide(
                   color: theme.dividerTheme.color ?? Colors.grey.withValues(alpha: 0.2),

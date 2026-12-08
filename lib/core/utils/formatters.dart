@@ -12,7 +12,7 @@ class AppFormatters {
     symbol: '₹',
   );
 
-  static final NumberFormat _numberFormatter = NumberFormat('#,##,###');
+  static final NumberFormat _numberFormatter = NumberFormat.decimalPattern('en_IN');
 
   static String formatCurrency(num amount) {
     return _currencyFormatter.format(amount);
@@ -25,6 +25,12 @@ class AppFormatters {
   static String formatNumber(num number) {
     return _numberFormatter.format(number);
   }
+
+  static DateTime indiaTime(DateTime instant) =>
+      instant.toUtc().add(const Duration(hours: 5, minutes: 30));
+
+  static String formatOrderTimestamp(DateTime instant) =>
+      '${formatDate(indiaTime(instant))} IST';
 
   static String formatDate(DateTime? dateTime) {
     if (dateTime == null) return 'N/A';

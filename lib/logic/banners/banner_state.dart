@@ -20,11 +20,12 @@ class BannerState extends Equatable {
     BannerStateStatus? status,
     List<BannerModel>? banners,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return BannerState(
       status: status ?? this.status,
       banners: banners ?? this.banners,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 

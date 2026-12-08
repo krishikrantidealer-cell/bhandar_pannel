@@ -4,37 +4,38 @@ import 'coupon_event.dart';
 import 'coupon_state.dart';
 
 class CouponBloc extends Bloc<CouponEvent, CouponState> {
-  final BhandarRepository repository;
-
   CouponBloc({required this.repository}) : super(const CouponState()) {
-    on<LoadCoupons>(_onLoadCoupons);
-    on<ToggleCouponStatusEvent>(_onToggleCouponStatus);
-
-    add(const LoadCoupons());
+    on<LoadCoupons>(_load);
   }
 
-  Future<void> _onLoadCoupons(LoadCoupons event, Emitter<CouponState> emit) async {
-    emit(state.copyWith(status: CouponStateStatus.loading));
+  final BhandarRepository repository;
+  int _generation = 0;
+
+  Future<void> _load(LoadCoupons event, Emitter<CouponState> emit) async {
+    final generation = ++_generation;
+    emit(const CouponState(status: CouponStateStatus.loading));
     try {
-      final coupons = await repository.getCoupons();
-      emit(state.copyWith(status: CouponStateStatus.success, coupons: coupons));
-    } catch (e) {
-      emit(state.copyWith(status: CouponStateStatus.failure, errorMessage: e.toString()));
-    }
-  }
-
-  Future<void> _onToggleCouponStatus(ToggleCouponStatusEvent event, Emitter<CouponState> emit) async {
-    bool nextActive = true;
-    final updatedList = state.coupons.map((c) {
-      if (c.id == event.couponId) {
-        nextActive = !c.isActive;
-        return c.copyWith(isActive: nextActive);
+      final result = await repository.getCoupons(
+        page: event.page, search: event.search, status: event.status,
+      );
+      if (generation != _generation || emit.isDone) return;
+      if (event.page > 1 && event.page > result.pages) {
+        add(LoadCoupons(page: result.pages == 0 ? 1 : result.pages,
+          search: event.search, status: event.status));
+        return;
       }
-      return c;
-    }).toList();
-    emit(state.copyWith(coupons: updatedList));
-    try {
-      await repository.updateCoupon(event.couponId, {'isActive': nextActive});
-    } catch (_) {}
+      emit(CouponState(
+        status: CouponStateStatus.success,
+        coupons: result.coupons,
+        page: event.page,
+        pages: result.pages,
+        total: result.total,
+        summary: result.summary,
+      ));
+    } catch (error) {
+      if (generation != _generation || emit.isDone) return;
+      emit(CouponState(status: CouponStateStatus.failure,
+        page: event.page, errorMessage: error.toString()));
+    }
   }
 }

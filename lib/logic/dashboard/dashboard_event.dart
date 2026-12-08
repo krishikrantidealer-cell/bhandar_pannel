@@ -8,5 +8,12 @@ abstract class DashboardEvent extends Equatable {
 }
 
 class LoadDashboardData extends DashboardEvent {
-  const LoadDashboardData();
+  final Map<String, String>? filters;
+  const LoadDashboardData({this.filters});
+  @override
+  List<Object?> get props => [filters];
+}
+
+class ResetDashboardData extends DashboardEvent {
+  const ResetDashboardData();
 }

@@ -1,8 +1,8 @@
-import 'dart:convert';
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/network/admin_session_socket.dart';
 import '../../core/network/api_client.dart';
-import '../../data/models/user_model.dart';
 import '../../data/repositories/bhandar_repository.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
@@ -14,107 +14,224 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   static const String prefIdentifierKey = 'bhandar_admin_identifier';
 
   final BhandarRepository repository;
+  final SharedPreferences? _providedPrefs;
+  final AdminSessionSocket _sessionSocket;
+  StreamSubscription<AdminSocketStatus>? _socketStatusSub;
 
-  AuthBloc({required this.repository, SharedPreferences? prefs})
-      : super(getInitialAuthState(repository, prefs)) {
+  AuthBloc({
+    required this.repository,
+    SharedPreferences? prefs,
+    AdminSessionSocket? sessionSocket,
+  })  : _providedPrefs = prefs,
+        _sessionSocket = sessionSocket ?? AdminSessionSocket(),
+        super(const AuthState()) {
+    _sessionSocket.onSessionRevoked = () {
+      if (!isClosed) add(const AuthSessionExpired());
+    };
+    _socketStatusSub = _sessionSocket.statusStream.listen((socketStatus) {
+      if (!isClosed) add(AuthSocketStatusChanged(socketStatus));
+    });
+
     on<CheckAuthStatus>(_onCheckAuthStatus);
     on<LoginSubmitted>(_onLoginSubmitted);
     on<LogoutRequested>(_onLogoutRequested);
-
-    if (prefs == null) {
-      add(const CheckAuthStatus());
-    }
+    on<AuthSessionExpired>(_onAuthSessionExpired);
+    on<AdminPasswordChanged>(_onAdminPasswordChanged);
+    on<AuthSocketStatusChanged>(_onAuthSocketStatusChanged);
+    on<AuthSocketRetryRequested>(_onAuthSocketRetryRequested);
+    on<AuthBaseUrlChanged>(_onAuthBaseUrlChanged);
+    add(const CheckAuthStatus());
   }
 
-  static AuthState getInitialAuthState(BhandarRepository repository, SharedPreferences? prefs) {
-    if (prefs == null) return const AuthState();
+  void _connectSocket(String token) {
+    if (token.isEmpty) return;
+    _sessionSocket.connect(baseUrl: repository.apiBaseUrl, token: token);
+  }
+
+  void _disconnectSocket() {
+    _sessionSocket.disconnect();
+  }
+
+  Stream<String> get resourceChangedStream =>
+      _sessionSocket.resourceChangedStream;
+
+  @override
+  Future<void> close() async {
+    await _socketStatusSub?.cancel();
+    _sessionSocket.dispose();
+    return super.close();
+  }
+
+  Future<SharedPreferences> _prefs() async =>
+      _providedPrefs ?? await SharedPreferences.getInstance();
+
+  Future<void> _clearSavedSession({required bool clearRememberMe}) async {
+    repository.setAuthToken(null);
     try {
-      final rememberMe = prefs.getBool(prefRememberMeKey) ?? true;
-      if (!rememberMe) {
-        return const AuthState(status: AuthStatus.unauthenticated);
-      }
-
-      final userJson = prefs.getString(prefUserKey);
-      final token = prefs.getString(prefTokenKey);
-
-      if (userJson != null && token != null && token.isNotEmpty) {
-        final decoded = jsonDecode(userJson);
-        final user = UserModel.fromJson(Map<String, dynamic>.from(decoded), token: token);
-
-        if (user.isAdmin) {
-          repository.setAuthToken(token);
-          return AuthState(status: AuthStatus.authenticated, currentUser: user);
-        }
-      }
+      final prefs = await _prefs();
+      await prefs.remove(prefUserKey);
+      await prefs.remove(prefTokenKey);
+      await prefs.remove(prefIdentifierKey);
+      if (clearRememberMe) await prefs.remove(prefRememberMeKey);
     } catch (_) {}
-    return const AuthState(status: AuthStatus.unauthenticated);
   }
 
-  Future<void> _onCheckAuthStatus(CheckAuthStatus event, Emitter<AuthState> emit) async {
+  Future<void> _onCheckAuthStatus(
+      CheckAuthStatus event, Emitter<AuthState> emit) async {
+    late final SharedPreferences prefs;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      emit(getInitialAuthState(repository, prefs));
+      prefs = await _prefs();
     } catch (_) {
-      emit(state.copyWith(status: AuthStatus.unauthenticated, clearUser: true));
+      repository.setAuthToken(null);
+      emit(const AuthState(
+        status: AuthStatus.unauthenticated,
+        errorMessage:
+            'Could not load the saved admin session. Please sign in again.',
+      ));
+      return;
+    }
+    final rememberMe = prefs.getBool(prefRememberMeKey) ?? false;
+    final token = rememberMe ? prefs.getString(prefTokenKey) : null;
+    if (token == null || token.isEmpty) {
+      _disconnectSocket();
+      await _clearSavedSession(clearRememberMe: false);
+      emit(const AuthState(status: AuthStatus.unauthenticated));
+      return;
+    }
+
+    emit(const AuthState(status: AuthStatus.loading));
+    repository.setAuthToken(token);
+    try {
+      final user = await repository.getAdminSession();
+      if (!user.isAdmin || user.id.isEmpty) {
+        throw ApiException(
+            'This account cannot access the administrator panel.',
+            statusCode: 403);
+      }
+      await prefs.remove(prefUserKey);
+      await prefs.remove(prefIdentifierKey);
+      _connectSocket(user.token ?? token);
+      emit(AuthState(
+        status: AuthStatus.authenticated,
+        currentUser: user,
+        socketStatus: _sessionSocket.status,
+      ));
+    } catch (error) {
+      _disconnectSocket();
+      final isConfirmedInvalid = error is ApiException &&
+          (error.statusCode == 401 || error.statusCode == 403);
+      if (isConfirmedInvalid) {
+        await _clearSavedSession(clearRememberMe: true);
+        emit(AuthState(
+          status: AuthStatus.unauthenticated,
+          errorMessage: error.statusCode == 401
+              ? null
+              : 'This account cannot access the administrator panel.',
+        ));
+      } else {
+        emit(const AuthState(
+          status: AuthStatus.unauthenticated,
+          isSessionRecoverable: true,
+          errorMessage:
+              'Backend is temporarily unavailable. Your remembered session was preserved.',
+        ));
+      }
     }
   }
 
-  Future<void> _onLoginSubmitted(LoginSubmitted event, Emitter<AuthState> emit) async {
-    emit(state.copyWith(status: AuthStatus.loading, errorMessage: null));
+  Future<void> _onLoginSubmitted(
+      LoginSubmitted event, Emitter<AuthState> emit) async {
+    _disconnectSocket();
+    repository.setAuthToken(null);
+    emit(const AuthState(status: AuthStatus.loading));
     try {
       final user = await repository.login(
         identifier: event.identifier,
         password: event.password,
         rememberMe: event.rememberMe,
       );
-
-      if (!user.isAdmin) {
-        emit(state.copyWith(
+      if (!user.isAdmin || user.token == null || user.token!.isEmpty) {
+        repository.setAuthToken(null);
+        emit(const AuthState(
           status: AuthStatus.unauthenticated,
-          errorMessage: 'Access Denied: Customer accounts cannot access the Bhandar Admin Panel.',
+          errorMessage: 'This account cannot access the administrator panel.',
         ));
         return;
       }
 
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefs();
       await prefs.setBool(prefRememberMeKey, event.rememberMe);
-
-      if (event.rememberMe && user.token != null) {
-        await prefs.setString(prefUserKey, jsonEncode(user.toJson()));
+      await prefs.remove(prefUserKey);
+      await prefs.remove(prefIdentifierKey);
+      if (event.rememberMe) {
         await prefs.setString(prefTokenKey, user.token!);
-        await prefs.setString(prefIdentifierKey, event.identifier);
       } else {
-        await prefs.remove(prefUserKey);
         await prefs.remove(prefTokenKey);
-        await prefs.remove(prefIdentifierKey);
       }
-
-      repository.setAuthToken(user.token);
-      emit(state.copyWith(status: AuthStatus.authenticated, currentUser: user));
-    } catch (e) {
-      String cleanMsg;
-      if (e is ApiException) {
-        cleanMsg = e.message;
-      } else {
-        cleanMsg = e.toString().replaceFirst('Exception: ', '').replaceFirst('ApiException: ', '');
-      }
-      emit(state.copyWith(
-        status: AuthStatus.unauthenticated,
-        errorMessage: cleanMsg,
+      _connectSocket(user.token!);
+      emit(AuthState(
+        status: AuthStatus.authenticated,
+        currentUser: user,
+        socketStatus: _sessionSocket.status,
       ));
+    } catch (error) {
+      repository.setAuthToken(null);
+      final message = error is ApiException
+          ? error.message
+          : error.toString().replaceFirst('Exception: ', '');
+      emit(
+          AuthState(status: AuthStatus.unauthenticated, errorMessage: message));
     }
   }
 
-  Future<void> _onLogoutRequested(LogoutRequested event, Emitter<AuthState> emit) async {
-    repository.logout();
+  Future<void> _onLogoutRequested(
+      LogoutRequested event, Emitter<AuthState> emit) async {
+    _disconnectSocket();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(prefUserKey);
-      await prefs.remove(prefTokenKey);
-      await prefs.remove(prefRememberMeKey);
-      await prefs.remove(prefIdentifierKey);
-    } catch (_) {}
+      await repository.logoutAdmin();
+    } catch (_) {
+      // Clear the local session even when the server cannot be reached.
+    }
+    await _clearSavedSession(clearRememberMe: true);
+    emit(const AuthState(status: AuthStatus.unauthenticated));
+  }
 
-    emit(state.copyWith(status: AuthStatus.unauthenticated, clearUser: true));
+  Future<void> _onAuthSessionExpired(
+      AuthSessionExpired event, Emitter<AuthState> emit) async {
+    _disconnectSocket();
+    await _clearSavedSession(clearRememberMe: true);
+    emit(const AuthState(
+      status: AuthStatus.unauthenticated,
+      errorMessage: 'Your admin session expired. Please sign in again.',
+    ));
+  }
+
+  Future<void> _onAdminPasswordChanged(
+      AdminPasswordChanged event, Emitter<AuthState> emit) async {
+    _disconnectSocket();
+    await _clearSavedSession(clearRememberMe: true);
+    emit(const AuthState(
+      status: AuthStatus.unauthenticated,
+      errorMessage: 'Password changed. Sign in with your new password.',
+    ));
+  }
+
+  void _onAuthSocketStatusChanged(
+      AuthSocketStatusChanged event, Emitter<AuthState> emit) {
+    if (!state.isAuthenticated) return;
+    emit(state.copyWith(socketStatus: event.status));
+  }
+
+  void _onAuthSocketRetryRequested(
+      AuthSocketRetryRequested event, Emitter<AuthState> emit) {
+    if (!state.isAuthenticated) return;
+    _sessionSocket.retryNow();
+  }
+
+  void _onAuthBaseUrlChanged(
+      AuthBaseUrlChanged event, Emitter<AuthState> emit) {
+    final token = state.currentUser?.token;
+    if (!state.isAuthenticated || token == null || token.isEmpty) return;
+    _connectSocket(token);
   }
 }

@@ -5,6 +5,7 @@ class SubCollectionModel {
   final bool isActive;
   final String? image;
   final String? count;
+  final int productsCount;
 
   const SubCollectionModel({
     this.id,
@@ -13,6 +14,7 @@ class SubCollectionModel {
     this.isActive = true,
     this.image,
     this.count,
+    this.productsCount = 0,
   });
 
   static String? getFallbackCropImage(String nameOrSlug) {
@@ -29,6 +31,7 @@ class SubCollectionModel {
         slug: slugStr,
         isActive: true,
         image: getFallbackCropImage(trimmed),
+        productsCount: 0,
       );
     } else if (json is Map) {
       final nameStr = (json['name'] ?? json['title'] ?? json['subCollectionName'] ?? json['label'] ?? json['slug'] ?? '').toString();
@@ -59,6 +62,7 @@ class SubCollectionModel {
         isActive: json['isActive'] == true || json['isActive'] == null || json['is_active'] == true,
         image: img,
         count: countStr,
+        productsCount: int.tryParse((json['productsCount'] ?? 0).toString()) ?? 0,
       );
     }
     return const SubCollectionModel(name: '', slug: '');
@@ -71,7 +75,6 @@ class SubCollectionModel {
       'slug': slug,
       'isActive': isActive,
       if (image != null && image!.isNotEmpty) 'image': image,
-      if (count != null && count!.isNotEmpty) 'count': count,
     };
   }
 
@@ -82,6 +85,7 @@ class SubCollectionModel {
     bool? isActive,
     String? image,
     String? count,
+    int? productsCount,
   }) {
     return SubCollectionModel(
       id: id ?? this.id,
@@ -90,6 +94,7 @@ class SubCollectionModel {
       isActive: isActive ?? this.isActive,
       image: image ?? this.image,
       count: count ?? this.count,
+      productsCount: productsCount ?? this.productsCount,
     );
   }
 }
@@ -104,8 +109,11 @@ class CollectionModel {
   final String bannerTitle;
   final String headingType; // 'strip_banner' | 'text' | 'both'
   final bool isActive;
+  final bool showInCollections;
   final int priority;
   final List<SubCollectionModel> subCollections;
+  final int productsCount;
+  final int? version;
   final DateTime? createdAt;
 
   const CollectionModel({
@@ -118,8 +126,11 @@ class CollectionModel {
     this.bannerTitle = '',
     this.headingType = 'both',
     this.isActive = true,
+    this.showInCollections = true,
     this.priority = 0,
     this.subCollections = const [],
+    this.productsCount = 0,
+    this.version,
     this.createdAt,
   });
 
@@ -169,7 +180,7 @@ class CollectionModel {
     final hType = (json['headingType'] ?? json['displayStyle'] ?? 'both').toString();
 
     return CollectionModel(
-      id: json['_id']?.toString() ?? json['id']?.toString() ?? 'col_${DateTime.now().millisecondsSinceEpoch}',
+      id: json['_id']?.toString() ?? json['id']?.toString() ?? '',
       name: colName,
       slug: colSlug,
       description: json['description']?.toString() ?? '',
@@ -178,24 +189,27 @@ class CollectionModel {
       bannerTitle: json['bannerTitle']?.toString() ?? '',
       headingType: hType,
       isActive: json['isActive'] == true || json['isActive'] == null || json['is_active'] == true,
+      showInCollections: json['showInCollections'] != false,
       priority: int.tryParse(json['priority']?.toString() ?? '0') ?? 0,
       subCollections: subs,
+      productsCount: int.tryParse((json['productsCount'] ?? 0).toString()) ?? 0,
+      version: json['version'] != null ? int.tryParse(json['version'].toString()) : null,
       createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
+      if (version != null) 'version': version,
       'name': name,
       'slug': slug,
       'description': description,
       'bannerImage': bannerImage,
-      'image': bannerImage,
-      'imageUrl': bannerImage,
-      if (stripBanner != null && stripBanner!.isNotEmpty) 'stripBanner': stripBanner,
+      'stripBanner': stripBanner ?? '',
       'bannerTitle': bannerTitle,
       'headingType': headingType,
       'isActive': isActive,
+      'showInCollections': showInCollections,
       'priority': priority,
       'subCollections': subCollections.map((s) => s.toJson()).toList(),
     };
@@ -211,9 +225,12 @@ class CollectionModel {
     String? bannerTitle,
     String? headingType,
     bool? isActive,
+    bool? showInCollections,
     int? priority,
     List<SubCollectionModel>? subCollections,
     DateTime? createdAt,
+    int? productsCount,
+    int? version,
   }) {
     return CollectionModel(
       id: id ?? this.id,
@@ -225,9 +242,12 @@ class CollectionModel {
       bannerTitle: bannerTitle ?? this.bannerTitle,
       headingType: headingType ?? this.headingType,
       isActive: isActive ?? this.isActive,
+      showInCollections: showInCollections ?? this.showInCollections,
       priority: priority ?? this.priority,
       subCollections: subCollections ?? this.subCollections,
       createdAt: createdAt ?? this.createdAt,
+      productsCount: productsCount ?? this.productsCount,
+      version: version ?? this.version,
     );
   }
 }
