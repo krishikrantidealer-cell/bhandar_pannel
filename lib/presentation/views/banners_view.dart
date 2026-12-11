@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/image_upload_helper.dart';
+import '../../data/repositories/bhandar_repository.dart';
 import '../../logic/banners/banner_bloc.dart';
 import '../../logic/banners/banner_event.dart';
 import '../../logic/banners/banner_state.dart';
 import '../../logic/theme/theme_bloc.dart';
 import '../../logic/theme/theme_state.dart';
 import '../../models/banner_model.dart';
+import '../../models/category_model.dart';
+import '../../models/collection_model.dart';
+import '../../models/product_model.dart';
 import '../widgets/image_preview.dart';
 import '../widgets/shimmer_loading.dart';
 
@@ -50,15 +54,22 @@ class _BannersViewState extends State<BannersView>
       'HOME' || 'HERO' => 'Home Carousel',
       'CATEGORY' => 'Category Banner',
       'EXCLUSIVE' => 'Exclusive Banner',
+      'PROMOTIONAL' => 'Promotional Banner',
+      'PROMOTIONAL_HOME_FOOTER' => 'Home Footer Banner (2170 × 475)',
       _ => _formatCustomPlacement(key),
     };
   }
+
+  static bool _isPromotionalPlacementKey(String key) =>
+      key.trim().toUpperCase() == 'PROMOTIONAL' ||
+      key.trim().toUpperCase().startsWith('PROMOTIONAL_');
 
   static String _placementLabel(BannerType type, [String? placementKey]) =>
       switch (type) {
         BannerType.home => 'Home Carousel',
         BannerType.category => 'Category Banner',
         BannerType.exclusive => 'Exclusive Banner',
+        BannerType.promotional => 'Promotional Banner',
         BannerType.custom => _formatCustomPlacement(placementKey ?? 'Custom'),
       };
 
@@ -66,6 +77,7 @@ class _BannersViewState extends State<BannersView>
         BannerType.home => const Color(0xFF16834B),
         BannerType.category => const Color(0xFF3B82F6),
         BannerType.exclusive => const Color(0xFF8B5CF6),
+        BannerType.promotional => const Color(0xFF0D9488),
         BannerType.custom => const Color(0xFFD97706),
       };
 
@@ -73,6 +85,7 @@ class _BannersViewState extends State<BannersView>
         BannerType.home => Icons.phone_android_rounded,
         BannerType.category => Icons.category_outlined,
         BannerType.exclusive => Icons.auto_awesome_rounded,
+        BannerType.promotional => Icons.campaign_rounded,
         BannerType.custom => Icons.layers_outlined,
       };
 
@@ -82,13 +95,18 @@ class _BannersViewState extends State<BannersView>
     BannerType defaultType = BannerType.home,
   }) {
     final bannerBloc = context.read<BannerBloc>();
-    final homeBannerCount = bannerBloc.state.banners
-        .where((b) => b.type == BannerType.home).length;
+    final homeBannerCount =
+        bannerBloc.state.banners.where((b) => b.type == BannerType.home).length;
     final existingPlacements = bannerBloc.state.banners
         .map((b) => b.resolvedPlacement)
         .where((p) => p.isNotEmpty)
         .toSet()
         .toList();
+    final activePromotionalPlacements = bannerBloc.state.banners
+        .where((b) =>
+            b.isActive && _isPromotionalPlacementKey(b.resolvedPlacement))
+        .map((b) => b.resolvedPlacement)
+        .toSet();
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -96,7 +114,9 @@ class _BannersViewState extends State<BannersView>
         existingBanner: existingBanner,
         defaultType: defaultType,
         homeBannerCount: homeBannerCount,
+        repository: bannerBloc.repository,
         existingPlacements: existingPlacements,
+        activePromotionalPlacements: activePromotionalPlacements,
         onSave: (bannerData) {
           if (existingBanner == null) {
             bannerBloc.add(AddBannerEvent(bannerData));
@@ -139,6 +159,18 @@ class _BannersViewState extends State<BannersView>
   void _changePlacement(
       BuildContext context, BannerModel banner, BannerType t) {
     if (t == banner.type) return;
+    if ((t == BannerType.home || t == BannerType.promotional) &&
+        t != banner.type) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Replace the artwork in Edit Banner Studio to move it to ${_placementLabel(t)}.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     context
         .read<BannerBloc>()
         .add(UpdateBannerEvent(banner.id, {'type': t.name.toUpperCase()}));
@@ -184,6 +216,8 @@ class _BannersViewState extends State<BannersView>
                 'home' => b.type == BannerType.home,
                 'category' => b.type == BannerType.category,
                 'exclusive' => b.type == BannerType.exclusive,
+                'promotional' => b.type == BannerType.promotional ||
+                    b.resolvedPlacement.startsWith('PROMOTIONAL_'),
                 'active' => b.isActive,
                 _ => true,
               };
@@ -472,6 +506,10 @@ class _BannersViewState extends State<BannersView>
       (
         'exclusive',
         'Exclusive (${allBanners.where((b) => b.type == BannerType.exclusive).length})'
+      ),
+      (
+        'promotional',
+        'Promotional (${allBanners.where((b) => b.type == BannerType.promotional || b.resolvedPlacement.startsWith('PROMOTIONAL_')).length})'
       ),
       ('active', 'Active ($activeCount)'),
     ];
@@ -929,10 +967,17 @@ class _BannersViewState extends State<BannersView>
   }
 
   String _formatLinkTarget(BannerModel banner) {
+    final externalUrl = banner.externalUrl?.trim();
     final target = banner.linkValue ?? banner.categorySlug ?? banner.targetLink;
-    if (target == null || target.trim().isEmpty) return 'No Redirect';
     final kind = (banner.linkType ?? 'LINK').toUpperCase();
-    return '$kind: $target';
+    final hasTarget = target != null && target.trim().isNotEmpty;
+    final hasExternalUrl = externalUrl != null && externalUrl.isNotEmpty;
+    if (hasTarget && hasExternalUrl) {
+      return '$kind: ${target.trim()} → EXTERNAL URL: $externalUrl';
+    }
+    if (hasExternalUrl) return 'EXTERNAL URL: $externalUrl';
+    if (!hasTarget) return 'No Redirect';
+    return '$kind: ${target.trim()}';
   }
 
   Widget _buildLoadingSkeleton(bool isDark, double borderRadius) {
@@ -1118,6 +1163,8 @@ class _PlacementMenuBadge extends StatelessWidget {
             value: BannerType.category, child: Text('Category Banner')),
         PopupMenuItem(
             value: BannerType.exclusive, child: Text('Exclusive Banner')),
+        PopupMenuItem(
+            value: BannerType.promotional, child: Text('Promotional Banner')),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1153,14 +1200,18 @@ class _BannerStudioDialog extends StatefulWidget {
   final BannerModel? existingBanner;
   final BannerType defaultType;
   final int homeBannerCount;
+  final BhandarRepository repository;
   final List<String> existingPlacements;
+  final Set<String> activePromotionalPlacements;
   final ValueChanged<Map<String, dynamic>> onSave;
 
   const _BannerStudioDialog({
     this.existingBanner,
     required this.defaultType,
     required this.homeBannerCount,
+    required this.repository,
     this.existingPlacements = const [],
+    this.activePromotionalPlacements = const {},
     required this.onSave,
   });
 
@@ -1172,11 +1223,15 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
   static const String _newPlacementSentinel = '__NEW__';
   late final TextEditingController _titleCtrl;
   late final TextEditingController _imageUrlCtrl;
+  late final TextEditingController _externalUrlCtrl;
   String _pairedImageUrl = '';
   String _mediumImageUrl = '';
   bool _uploadingImage = false;
-  late final TextEditingController _linkValueCtrl;
   late final TextEditingController _priorityCtrl;
+  final Map<String, List<_BannerTargetOption>> _targetOptionsByType = {};
+  final Set<String> _targetLoadingTypes = {};
+  final Map<String, String> _targetErrors = {};
+  String? _selectedTargetSlug;
 
   late BannerType _type;
   late String _placementKey;
@@ -1185,17 +1240,32 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
   late bool _isActive;
   int _tabIndex = 0; // 0 = Configuration, 1 = Live Mobile App Preview
 
+  bool get _isPromotionalPlacement =>
+      _BannersViewState._isPromotionalPlacementKey(_placementKey);
+  bool get _hasActivePromotionalPlacementConflict {
+    final existing = widget.existingBanner;
+    return _isPromotionalPlacement &&
+        _isActive &&
+        widget.activePromotionalPlacements.contains(_placementKey) &&
+        !(existing?.isActive == true &&
+            existing?.resolvedPlacement == _placementKey);
+  }
+
   @override
   void initState() {
     super.initState();
     final b = widget.existingBanner;
     _titleCtrl = TextEditingController(text: b?.title ?? '');
     _imageUrlCtrl = TextEditingController(text: b?.imageUrl ?? '');
+    _externalUrlCtrl = TextEditingController(
+      text: (b?.externalUrl?.trim().isNotEmpty == true)
+          ? b!.externalUrl!.trim()
+          : (b?.linkType ?? '').toUpperCase() == 'URL'
+              ? b?.linkValue ?? b?.targetLink ?? ''
+              : '',
+    );
     _pairedImageUrl = _imageUrlCtrl.text;
     _mediumImageUrl = b?.imageUrlMedium ?? '';
-    _linkValueCtrl = TextEditingController(
-      text: b?.linkValue ?? b?.categorySlug ?? b?.targetLink ?? '',
-    );
     _priorityCtrl = TextEditingController(
       text: b != null ? '${b.priority}' : '0',
     );
@@ -1207,39 +1277,197 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
       'HOME',
       'CATEGORY',
       'EXCLUSIVE',
+      'PROMOTIONAL',
+      'PROMOTIONAL_HOME_FOOTER',
       ...widget.existingPlacements,
       _placementKey
     };
     _availablePlacements = set.where((p) => p.isNotEmpty).toList();
     final rawLinkType = (b?.linkType ?? '').trim().toLowerCase();
-    const allowedLinkTypes = {
-      'none',
-      'product',
-      'category',
-      'collection',
-      'url'
-    };
+    const allowedLinkTypes = {'none', 'product', 'category', 'collection'};
     _linkType = allowedLinkTypes.contains(rawLinkType) ? rawLinkType : 'none';
+    if (_isCatalogLinkType(_linkType)) _selectedTargetSlug = b?.linkValue;
     _isActive = b?.isActive ?? true;
+    if (_isCatalogLinkType(_linkType)) {
+      Future<void>.microtask(() => _loadTargetOptions(_linkType));
+    }
+  }
+
+  static bool _isCatalogLinkType(String linkType) =>
+      const {'product', 'category', 'collection'}.contains(linkType);
+
+  Future<void> _loadTargetOptions(String linkType) async {
+    if (!_isCatalogLinkType(linkType) ||
+        _targetOptionsByType.containsKey(linkType) ||
+        !_targetLoadingTypes.add(linkType)) {
+      return;
+    }
+    if (mounted) setState(() => _targetErrors.remove(linkType));
+    try {
+      final options = <_BannerTargetOption>[];
+      if (linkType == 'product') {
+        final first = await widget.repository.getAdminProductsPage(
+            page: 1, limit: 500, status: 'ALL', includeDeleted: false);
+        options.addAll(_productTargetOptions(first.products));
+        for (var page = 2; page <= first.pages; page++) {
+          final next = await widget.repository.getAdminProductsPage(
+              page: page, limit: 500, status: 'ALL', includeDeleted: false);
+          options.addAll(_productTargetOptions(next.products));
+        }
+      } else if (linkType == 'category') {
+        final first = await widget.repository
+            .getAdminCategoriesPage(page: 1, limit: 500, status: 'ALL');
+        options.addAll(_categoryTargetOptions(first.categories));
+        for (var page = 2; page <= first.pages; page++) {
+          final next = await widget.repository
+              .getAdminCategoriesPage(page: page, limit: 500, status: 'ALL');
+          options.addAll(_categoryTargetOptions(next.categories));
+        }
+      } else {
+        final first = await widget.repository
+            .getAdminCollectionsPage(page: 1, limit: 500, status: 'ALL');
+        options.addAll(_collectionTargetOptions(first.collections));
+        for (var page = 2; page <= first.pages; page++) {
+          final next = await widget.repository
+              .getAdminCollectionsPage(page: page, limit: 500, status: 'ALL');
+          options.addAll(_collectionTargetOptions(next.collections));
+        }
+      }
+      final unique = <String, _BannerTargetOption>{};
+      for (final option in options) {
+        if (option.slug.isNotEmpty) unique[option.slug] = option;
+      }
+      if (!mounted) return;
+      setState(() {
+        _targetOptionsByType[linkType] = unique.values.toList();
+        _targetErrors.remove(linkType);
+      });
+    } catch (error) {
+      if (mounted) setState(() => _targetErrors[linkType] = error.toString());
+    } finally {
+      _targetLoadingTypes.remove(linkType);
+      if (mounted) setState(() {});
+    }
+  }
+
+  List<_BannerTargetOption> _productTargetOptions(
+          List<ProductModel> products) =>
+      products
+          .map((product) => _BannerTargetOption(
+                slug: product.slug,
+                title: product.title,
+                subtitle: product.brand.isEmpty
+                    ? product.slug
+                    : '${product.brand} · ${product.slug}',
+                isActive: product.status.toUpperCase() == 'ACTIVE' &&
+                    !product.isDeleted,
+              ))
+          .where((option) => option.slug.isNotEmpty)
+          .toList();
+
+  List<_BannerTargetOption> _categoryTargetOptions(
+          List<CategoryModel> categories) =>
+      categories
+          .expand((category) => [
+                _BannerTargetOption(
+                  slug: category.slug,
+                  title: category.name,
+                  subtitle: category.slug,
+                  isActive: category.isActive,
+                ),
+                ...category.subCategories
+                    .map((subcategory) => _BannerTargetOption(
+                          slug: subcategory.slug,
+                          title: subcategory.name,
+                          subtitle: '${category.name} · ${subcategory.slug}',
+                          isActive: category.isActive && subcategory.isActive,
+                        )),
+              ])
+          .where((option) => option.slug.isNotEmpty)
+          .toList();
+
+  List<_BannerTargetOption> _collectionTargetOptions(
+          List<CollectionModel> collections) =>
+      collections
+          .expand((collection) => [
+                _BannerTargetOption(
+                  slug: collection.slug,
+                  title: collection.name,
+                  subtitle: collection.slug,
+                  isActive: collection.isActive,
+                ),
+                ...collection.subCollections
+                    .map((subcategory) => _BannerTargetOption(
+                          slug: subcategory.slug,
+                          title: subcategory.name,
+                          subtitle: '${collection.name} · ${subcategory.slug}',
+                          isActive: collection.isActive && subcategory.isActive,
+                        )),
+              ])
+          .where((option) => option.slug.isNotEmpty)
+          .toList();
+
+  void _changeLinkType(String value) {
+    if (_linkType == value) return;
+    setState(() {
+      _linkType = value;
+      _selectedTargetSlug = null;
+    });
+    if (_isCatalogLinkType(value)) _loadTargetOptions(value);
+  }
+
+  Future<void> _openTargetPicker() async {
+    final options = (_targetOptionsByType[_linkType] ?? const [])
+        .where((option) => !_isActive || option.isActive)
+        .toList();
+    final selected = await showDialog<_BannerTargetOption>(
+      context: context,
+      builder: (_) => _BannerTargetPickerDialog(
+        title: switch (_linkType) {
+          'product' => 'Select a Product',
+          'category' => 'Select a Category',
+          _ => 'Select a Collection',
+        },
+        options: options,
+        selectedSlug: _selectedTargetSlug,
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => _selectedTargetSlug = selected.slug);
+    }
+  }
+
+  _BannerTargetOption? get _selectedTarget {
+    for (final option in _targetOptionsByType[_linkType] ?? const []) {
+      if (option.slug == _selectedTargetSlug) return option;
+    }
+    return null;
   }
 
   @override
   void dispose() {
     _titleCtrl.dispose();
     _imageUrlCtrl.dispose();
-    _linkValueCtrl.dispose();
+    _externalUrlCtrl.dispose();
     _priorityCtrl.dispose();
     super.dispose();
   }
 
-  String get _ratioSpec => switch (_type) {
-        BannerType.home => 'Ratio: 2.1 : 1 · 1080 × 514 px',
-        BannerType.category => 'Ratio: 16 : 9 · 800 × 450 px',
-        BannerType.exclusive => 'Ratio: 2.35 : 1 · 1200 × 510 px',
-        BannerType.custom => 'Custom placement · $_placementKey',
-      };
+  String get _ratioSpec => _placementKey == 'PROMOTIONAL_HOME_FOOTER'
+      ? 'Ratio: 4.57 : 1 · 2170 × 475 px'
+      : switch (_type) {
+          BannerType.home => 'Ratio: 2.1 : 1 · 1080 × 514 px',
+          BannerType.category => 'Ratio: 16 : 9 · 800 × 450 px',
+          BannerType.exclusive => 'Ratio: 2.35 : 1 · 1200 × 510 px',
+          BannerType.promotional => 'Ratio: 3.03 : 1 · 1366 × 450 px',
+          BannerType.custom => 'Custom placement · $_placementKey',
+        };
 
   String get _gcsFolderHint {
+    if (_placementKey == 'PROMOTIONAL' ||
+        _placementKey.startsWith('PROMOTIONAL_')) {
+      return 'promotional_banners/ (shared promotional media folder)';
+    }
     return switch (_placementKey) {
       'HOME' || 'HERO' => 'home carousel_banner/',
       'CATEGORY' => 'category_banner/',
@@ -1250,10 +1478,22 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
 
   Future<void> _pickAndUpload() async {
     if (_uploadingImage) return;
+    if (_hasActivePromotionalPlacementConflict) {
+      AppToast.show(
+        context,
+        message:
+            'This promotional placement already has an active banner. Edit it to replace the image, or deactivate it first.',
+        isError: true,
+      );
+      return;
+    }
     final isHome = _placementKey == 'HOME' || _placementKey == 'HERO';
     final editingHome = widget.existingBanner?.type == BannerType.home;
     if (isHome && widget.homeBannerCount >= 6 && !editingHome) {
-      AppToast.show(context, message: 'Home Carousel is full (6 of 6). Remove a Home banner before uploading another.', isError: true);
+      AppToast.show(context,
+          message:
+              'Home Carousel is full (6 of 6). Remove a Home banner before uploading another.',
+          isError: true);
       return;
     }
     final image = await ImageUploadHelper.pickAndUploadBannerImage(
@@ -1281,7 +1521,7 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Enter a section placement name (e.g. Festival Offers). A dedicated folder will be auto-created in krishi-bhandar-banners-promotions-media-us.',
+              'Enter a placement key (e.g. Promotional Sidebar). Keys beginning with “Promotional” reuse the shared promotional_banners folder; other placements use their own folder.',
               style: TextStyle(fontSize: 12.5),
             ),
             const SizedBox(height: 12),
@@ -1335,6 +1575,7 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
         'HOME' || 'HERO' => BannerType.home,
         'CATEGORY' => BannerType.category,
         'EXCLUSIVE' => BannerType.exclusive,
+        'PROMOTIONAL' => BannerType.promotional,
         _ => BannerType.custom,
       };
     });
@@ -1344,8 +1585,12 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
     if (_uploadingImage) return;
     final editingHomeBanner = widget.existingBanner?.type == BannerType.home;
     if ((_placementKey == 'HOME' || _placementKey == 'HERO') &&
-        widget.homeBannerCount >= 6 && !editingHomeBanner) {
-      AppToast.show(context, message: 'Home Carousel is full (6 of 6). Remove a Home banner before adding another.', isError: true);
+        widget.homeBannerCount >= 6 &&
+        !editingHomeBanner) {
+      AppToast.show(context,
+          message:
+              'Home Carousel is full (6 of 6). Remove a Home banner before adding another.',
+          isError: true);
       return;
     }
     final title = _titleCtrl.text.trim();
@@ -1359,12 +1604,50 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
       return;
     }
 
-    final linkVal = _linkType == 'none' ? '' : _linkValueCtrl.text.trim();
-    if (_linkType != 'none' && linkVal.isEmpty) {
+    if (_hasActivePromotionalPlacementConflict) {
       AppToast.show(
         context,
         message:
-            'Please provide a target slug or HTTPS URL for this link type.',
+            'This promotional placement already has an active banner. Edit it to replace the image, or deactivate it first.',
+        isError: true,
+      );
+      return;
+    }
+
+    final externalUrl = _externalUrlCtrl.text.trim();
+    final linkVal = _linkType == 'none' ? '' : (_selectedTargetSlug ?? '');
+    final selectedTarget = _selectedTarget;
+    final hasValidCatalogTarget = !_isCatalogLinkType(_linkType) ||
+        (selectedTarget != null && (!_isActive || selectedTarget.isActive));
+    if (_isCatalogLinkType(_linkType) && !hasValidCatalogTarget) {
+      AppToast.show(
+        context,
+        message: 'Select an available $_linkType from the catalogue.',
+        isError: true,
+      );
+      return;
+    }
+    if (externalUrl.isNotEmpty) {
+      final parsedUrl = Uri.tryParse(externalUrl);
+      if (parsedUrl == null ||
+          parsedUrl.scheme.toLowerCase() != 'https' ||
+          parsedUrl.host.isEmpty ||
+          parsedUrl.userInfo.isNotEmpty ||
+          externalUrl.length > 4096 ||
+          externalUrl.contains(RegExp(r'[\s\\]'))) {
+        AppToast.show(
+          context,
+          message:
+              'Enter a valid HTTPS external URL without embedded credentials.',
+          isError: true,
+        );
+        return;
+      }
+    }
+    if (_linkType != 'none' && linkVal.isEmpty) {
+      AppToast.show(
+        context,
+        message: 'Please select a target from the catalogue.',
         isError: true,
       );
       return;
@@ -1378,6 +1661,7 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
       'type': _placementKey,
       'linkType': _linkType.toUpperCase(),
       'linkValue': linkVal,
+      'externalUrl': externalUrl,
       'displayOrder': displayOrder < 0 ? 0 : displayOrder,
       'isActive': _isActive,
     });
@@ -1849,34 +2133,34 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
                       value: 'category', child: Text('Open Category')),
                   DropdownMenuItem(
                       value: 'collection', child: Text('Open Collection')),
-                  DropdownMenuItem(value: 'url', child: Text('External URL')),
                 ],
                 onChanged: (v) {
-                  if (v != null) setState(() => _linkType = v);
+                  if (v != null) _changeLinkType(v);
                 },
               ),
-              if (_linkType != 'none') ...[
+              if (_isCatalogLinkType(_linkType)) ...[
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _linkValueCtrl,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: _linkType == 'product'
-                        ? 'Product ID'
-                        : _linkType == 'category'
-                            ? 'Category Slug or Name'
-                            : _linkType == 'collection'
-                                ? 'Collection Slug'
-                                : 'Target URL',
-                    isDense: true,
-                    filled: true,
-                    fillColor: scheme.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                _buildCatalogTargetField(scheme),
+              ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: _externalUrlCtrl,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                style: const TextStyle(fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'External URL (optional)',
+                  hintText: 'https://example.com/page',
+                  helperText:
+                      'Opens instead of the selected catalog destination. Leave blank to use the redirect action.',
+                  isDense: true,
+                  filled: true,
+                  fillColor: scheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -1902,6 +2186,162 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
       ],
     );
   }
+
+  Widget _buildCatalogTargetField(ColorScheme scheme) {
+    final options = _targetOptionsByType[_linkType] ?? const [];
+    final selected = _selectedTarget;
+    final loading = _targetLoadingTypes.contains(_linkType);
+    final error = _targetErrors[_linkType];
+    final kind = switch (_linkType) {
+      'product' => 'product',
+      'category' => 'category',
+      _ => 'collection',
+    };
+    final label = switch (_linkType) {
+      'product' => 'Product *',
+      'category' => 'Category *',
+      _ => 'Collection *',
+    };
+
+    if (loading) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _catalogTargetLabel(label, scheme),
+          InputDecorator(
+            decoration: InputDecoration(
+              isDense: true,
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Row(
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 10),
+                Text('Loading catalogue options...'),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (error != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _catalogTargetLabel(label, scheme),
+          InputDecorator(
+            decoration: InputDecoration(
+              isDense: true,
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Could not load $kind options.',
+                    style: TextStyle(color: scheme.error, fontSize: 12),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _loadTargetOptions(_linkType),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final hasEligibleOption =
+        options.any((option) => !_isActive || option.isActive);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _catalogTargetLabel(label, scheme),
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: hasEligibleOption ? _openTargetPicker : null,
+          child: InputDecorator(
+            isEmpty: selected == null,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: scheme.surface,
+              suffixIcon: const Icon(Icons.search_rounded),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: selected == null
+                ? Text(
+                    _selectedTargetSlug == null
+                        ? hasEligibleOption
+                            ? 'Search and select a $kind'
+                            : 'No eligible $kind options found'
+                        : 'Saved target is unavailable: $_selectedTargetSlug',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: _selectedTargetSlug == null
+                          ? scheme.onSurfaceVariant
+                          : scheme.error,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(selected.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      Text(selected.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11, color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+          ),
+        ),
+        if (_isActive && selected != null && !selected.isActive)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(
+              'This target is inactive. Choose an active target or keep the banner unpublished.',
+              style: TextStyle(color: scheme.error, fontSize: 11),
+            ),
+          )
+        else if (!hasEligibleOption)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(
+              'Only active catalogue entries can be linked to an active banner.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _catalogTargetLabel(String label, ColorScheme scheme) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 5),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
 
   Widget _placementDropdown(ColorScheme scheme) {
     return DropdownButtonFormField<String>(
@@ -1948,6 +2388,7 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
             'HOME' || 'HERO' => BannerType.home,
             'CATEGORY' => BannerType.category,
             'EXCLUSIVE' => BannerType.exclusive,
+            'PROMOTIONAL' => BannerType.promotional,
             _ => BannerType.custom,
           };
         });
@@ -2135,6 +2576,100 @@ class _BannerStudioDialogState extends State<_BannerStudioDialog> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BannerTargetOption {
+  final String slug;
+  final String title;
+  final String subtitle;
+  final bool isActive;
+
+  const _BannerTargetOption({
+    required this.slug,
+    required this.title,
+    required this.subtitle,
+    required this.isActive,
+  });
+}
+
+class _BannerTargetPickerDialog extends StatelessWidget {
+  final String title;
+  final List<_BannerTargetOption> options;
+  final String? selectedSlug;
+
+  const _BannerTargetPickerDialog({
+    required this.title,
+    required this.options,
+    required this.selectedSlug,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    var query = '';
+    final scheme = Theme.of(context).colorScheme;
+    return StatefulBuilder(
+      builder: (context, setDialogState) {
+        final normalizedQuery = query.trim().toLowerCase();
+        final filtered = options
+            .where((option) =>
+                normalizedQuery.isEmpty ||
+                option.title.toLowerCase().contains(normalizedQuery) ||
+                option.slug.toLowerCase().contains(normalizedQuery) ||
+                option.subtitle.toLowerCase().contains(normalizedQuery))
+            .toList();
+        return AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 520,
+            height: 480,
+            child: Column(
+              children: [
+                TextField(
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'Search by name or slug',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                  onChanged: (value) => setDialogState(() => query = value),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(
+                          child: Text('No matching catalogue entries.'))
+                      : ListView.separated(
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final option = filtered[index];
+                            return ListTile(
+                              dense: true,
+                              title: Text(option.title,
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text(option.subtitle,
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                              trailing: selectedSlug == option.slug
+                                  ? Icon(Icons.check_circle,
+                                      color: scheme.primary)
+                                  : null,
+                              onTap: () => Navigator.of(context).pop(option),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel')),
+          ],
+        );
+      },
     );
   }
 }

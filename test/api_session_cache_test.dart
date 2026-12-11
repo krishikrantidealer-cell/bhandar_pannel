@@ -55,4 +55,20 @@ void main() {
     client.authToken = 'second';
     expect(await client.get('/catalog'), {'result': 2});
   });
+
+  test('PATCH network failures use the shared API exception contract',
+      () async {
+    final client = ApiClient(
+      baseUrl: 'http://same.test',
+      httpClient: MockClient((_) async => throw StateError('offline')),
+    );
+
+    await expectLater(
+      client.patch('/api/orders/order-1/notes', body: {'note': 'check'}),
+      throwsA(isA<ApiException>()
+          .having((error) => error.message, 'message',
+              contains('Network error on PATCH'))
+          .having((error) => error.message, 'message', contains('offline'))),
+    );
+  });
 }

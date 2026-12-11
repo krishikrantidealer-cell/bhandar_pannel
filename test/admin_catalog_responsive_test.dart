@@ -29,6 +29,24 @@ void main() {
               baseUrl: 'http://localhost',
               httpClient: MockClient((request) async {
                 final name = request.url.pathSegments[1];
+                if (name == 'products' &&
+                    request.url.queryParameters['limit'] == '100') {
+                  final page = int.parse(request.url.queryParameters['page']!);
+                  return http.Response(
+                      jsonEncode({
+                        'products': [
+                          {
+                            '_id': 'product-$page',
+                            'title': 'Picker product $page'
+                          },
+                        ],
+                        'page': page,
+                        'pages': 2,
+                        'limit': 100,
+                        'total': 2,
+                      }),
+                      200);
+                }
                 final row = {
                   '_id': '0123456789abcdef01234567',
                   'title': 'Example $name',
@@ -76,6 +94,31 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.textContaining('Example $resource'), findsWidgets);
+      if (resource == 'categories') {
+        final manage = find.text('Manage products').first;
+        await tester.ensureVisible(manage);
+        await tester.pumpAndSettle();
+        await tester.tap(manage);
+        await tester.pumpAndSettle();
+        final search = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(search, 'Picker product 2');
+        await tester.pumpAndSettle();
+        expect(
+            find.descendant(
+                of: find.byType(CheckboxListTile),
+                matching: find.text('Picker product 2')),
+            findsOneWidget);
+        await tester.tap(find.text('Select Results'));
+        await tester.pumpAndSettle();
+        await tester.enterText(search, 'Picker product 1');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select Results'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 of 2 products selected'), findsOneWidget);
+      }
     });
   }
 }

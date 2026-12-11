@@ -895,19 +895,60 @@ class _CategoriesViewState extends State<CategoriesView>
     required BuildContext parentContext,
     required CategoryModel category,
   }) {
+    final categoryBloc = parentContext.read<CategoryBloc>();
+    final productBloc = parentContext.read<ProductBloc>();
+    Future<List<ProductModel>> loadCatalog() async {
+      final products = <String, ProductModel>{};
+      var page = 1;
+      while (true) {
+        final result = await productBloc.repository.getAdminProductsPage(
+          page: page,
+          limit: 100,
+          status: 'ALL',
+          includeDeleted: false,
+          sort: 'newest',
+        );
+        for (final product in result.products) {
+          products[product.id] = product;
+        }
+        if (page >= result.pages && products.length == result.total) {
+          return products.values.toList(growable: false);
+        }
+        if (page >= result.pages || result.products.isEmpty) {
+          throw StateError('The catalog changed while loading.');
+        }
+        page++;
+      }
+    }
+
+    final catalog = loadCatalog();
     showDialog(
       context: parentContext,
       barrierDismissible: false,
       builder: (dialogCtx) {
-        return BlocBuilder<ProductBloc, ProductState>(
-          builder: (ctx, productState) {
-            final allProducts = productState.allProducts;
+        return FutureBuilder<List<ProductModel>>(
+          future: catalog,
+          builder: (ctx, snapshot) {
+            if (!snapshot.hasData) {
+              return AlertDialog(
+                title: Text('Manage Products: ${category.name}'),
+                content: snapshot.hasError
+                    ? const Text(
+                        'Could not load the product catalog. Close and try again.')
+                    : const LinearProgressIndicator(),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                    child: const Text('Close'),
+                  ),
+                ],
+              );
+            }
+            final allProducts = snapshot.requireData;
             return _CategoryProductSelectionDialog(
               category: category,
               allProducts: allProducts,
               onSave: (selectedIds) async {
-                final categoryBloc = parentContext.read<CategoryBloc>();
-                final productBloc = parentContext.read<ProductBloc>();
                 var failed = 0;
                 for (final p in allProducts) {
                   if (!selectedIds.contains(p.id) ||
@@ -2127,6 +2168,13 @@ class _CategoryProductSelectionDialogState
           p.tags.any((t) => t.toLowerCase().contains(q));
     }).toList();
 
+    final selectableIds = filteredProducts
+        .where((p) => p.categoryId != widget.category.id)
+        .map((p) => p.id)
+        .toList();
+    final allSelected = selectableIds.isNotEmpty &&
+        selectableIds.every(_selectedProductIds.contains);
+
     return AlertDialog(
       backgroundColor: isDark ? const Color(0xFF141A17) : Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -2158,7 +2206,7 @@ class _CategoryProductSelectionDialogState
                       fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  '${_selectedProductIds.length} of ${widget.allProducts.length} products assigned',
+                  '${_selectedProductIds.length} of ${widget.allProducts.length} products selected',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -2175,54 +2223,47 @@ class _CategoryProductSelectionDialogState
         height: 480,
         child: Column(
           children: [
-            // Search & Quick Select Row
-            Row(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 38,
-                    child: TextField(
-                      style: const TextStyle(fontSize: 13),
-                      decoration: InputDecoration(
-                        hintText: 'Search products by name, brand, or tag...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark
-                            ? const Color(0xFF0B0F0D)
-                            : const Color(0xFFF8FAFC),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                              color: isDark
-                                  ? const Color(0xFF222C27)
-                                  : const Color(0xFFE2E8F0)),
-                        ),
+                SizedBox(
+                  height: 38,
+                  child: TextField(
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Search products by name, brand, or tag...',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      isDense: true,
+                      filled: true,
+                      fillColor: isDark
+                          ? const Color(0xFF0B0F0D)
+                          : const Color(0xFFF8FAFC),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(
+                            color: isDark
+                                ? const Color(0xFF222C27)
+                                : const Color(0xFFE2E8F0)),
                       ),
-                      onChanged: (val) =>
-                          setState(() => _searchQuery = val.trim()),
                     ),
+                    onChanged: (val) =>
+                        setState(() => _searchQuery = val.trim()),
                   ),
                 ),
-                const SizedBox(width: 8),
                 TextButton(
-                  onPressed: () {
-                    setState(() {
-                      if (_selectedProductIds.length ==
-                          widget.allProducts.length) {
-                        _selectedProductIds.clear();
-                      } else {
-                        _selectedProductIds =
-                            widget.allProducts.map((p) => p.id).toSet();
-                      }
-                    });
-                  },
+                  onPressed: _saving || selectableIds.isEmpty
+                      ? null
+                      : () => setState(() {
+                            if (allSelected) {
+                              _selectedProductIds.removeAll(selectableIds);
+                            } else {
+                              _selectedProductIds.addAll(selectableIds);
+                            }
+                          }),
                   child: Text(
-                    _selectedProductIds.length == widget.allProducts.length
-                        ? 'Deselect All'
-                        : 'Select All',
+                    allSelected ? 'Deselect Results' : 'Select Results',
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -2257,80 +2298,87 @@ class _CategoryProductSelectionDialogState
                               : const Color(0xFFE2E8F0),
                         ),
                       ),
-                      child: ListView.separated(
-                        itemCount: filteredProducts.length,
-                        separatorBuilder: (ctx, idx) => Divider(
-                          height: 1,
-                          color: isDark
-                              ? const Color(0xFF141A17)
-                              : const Color(0xFFE2E8F0),
-                        ),
-                        itemBuilder: (ctx, idx) {
-                          final prod = filteredProducts[idx];
-                          final isChecked =
-                              _selectedProductIds.contains(prod.id);
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListView.separated(
+                          itemCount: filteredProducts.length,
+                          separatorBuilder: (ctx, idx) => Divider(
+                            height: 1,
+                            color: isDark
+                                ? const Color(0xFF141A17)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          itemBuilder: (ctx, idx) {
+                            final prod = filteredProducts[idx];
+                            final isChecked =
+                                _selectedProductIds.contains(prod.id);
 
-                          return CheckboxListTile(
-                            value: isChecked,
-                            activeColor: primaryColor,
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 2),
-                            onChanged: (val) {
-                              setState(() {
-                                if (val == true) {
-                                  _selectedProductIds.add(prod.id);
-                                } else {
-                                  _selectedProductIds.remove(prod.id);
-                                }
-                              });
-                            },
-                            secondary: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
+                            return CheckboxListTile(
+                              value: isChecked,
+                              activeColor: primaryColor,
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 2),
+                              onChanged: _saving ||
+                                      prod.categoryId == widget.category.id
+                                  ? null
+                                  : (val) {
+                                      setState(() {
+                                        if (val == true) {
+                                          _selectedProductIds.add(prod.id);
+                                        } else {
+                                          _selectedProductIds.remove(prod.id);
+                                        }
+                                      });
+                                    },
+                              secondary: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? const Color(0xFF222C27)
+                                        : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: prod.images.isNotEmpty
+                                    ? ImagePreview(
+                                        url: prod.images.first,
+                                        fit: BoxFit.cover)
+                                    : Icon(Icons.image_not_supported_outlined,
+                                        size: 16,
+                                        color: isDark
+                                            ? const Color(0xFF475569)
+                                            : const Color(0xFF94A3B8)),
+                              ),
+                              title: Text(
+                                prod.title,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: isChecked
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
                                   color: isDark
-                                      ? const Color(0xFF222C27)
-                                      : const Color(0xFFCBD5E1),
+                                      ? const Color(0xFFF8FAFC)
+                                      : const Color(0xFF0F172A),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '${prod.brand} • ₹${prod.price.toStringAsFixed(0)}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B),
                                 ),
                               ),
-                              clipBehavior: Clip.antiAlias,
-                              child: prod.images.isNotEmpty
-                                  ? ImagePreview(
-                                      url: prod.images.first, fit: BoxFit.cover)
-                                  : Icon(Icons.image_not_supported_outlined,
-                                      size: 16,
-                                      color: isDark
-                                          ? const Color(0xFF475569)
-                                          : const Color(0xFF94A3B8)),
-                            ),
-                            title: Text(
-                              prod.title,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isChecked
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: isDark
-                                    ? const Color(0xFFF8FAFC)
-                                    : const Color(0xFF0F172A),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              '${prod.brand} • ₹${prod.price.toStringAsFixed(0)}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
-                              ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
             ),

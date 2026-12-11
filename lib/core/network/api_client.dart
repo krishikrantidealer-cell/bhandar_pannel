@@ -184,14 +184,19 @@ class ApiClient {
       {required Map<String, dynamic> body}) async {
     final session = _sessionRevision;
     clearCache();
-    final response = await _httpClient
-        .patch(Uri.parse('$baseUrl$endpoint'),
-            headers: _headers, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 15));
-    _checkSession(session);
-    final result = _processResponse(response);
-    clearCache();
-    return result;
+    try {
+      final response = await _httpClient
+          .patch(Uri.parse('$baseUrl$endpoint'),
+              headers: _headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+      _checkSession(session);
+      final result = _processResponse(response);
+      clearCache();
+      return result;
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('Network error on PATCH $endpoint: $e');
+    }
   }
 
   Future<BannerImageUpload> uploadBannerBytes({
