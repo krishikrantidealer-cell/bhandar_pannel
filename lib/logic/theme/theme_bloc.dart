@@ -182,7 +182,19 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     const defaultState = ThemeState();
     emit(defaultState);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    for (final key in [
+      _prefThemeMode,
+      _prefPaletteId,
+      _prefFontFamily,
+      _prefDensity,
+      _prefBorderRadius,
+      _prefBrandName,
+      _prefTagline,
+      _prefApiUrl,
+      _prefIsSidebarCollapsed,
+    ]) {
+      await prefs.remove(key);
+    }
   }
 
   Future<void> _onImportThemeJson(

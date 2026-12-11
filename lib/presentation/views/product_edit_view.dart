@@ -1216,6 +1216,7 @@ class _ProductEditViewState extends State<ProductEditView> {
                   label: 'Technical Name',
                   hint: 'e.g. Azadirachtin 0.15%',
                   isDark: isDark,
+                  maxLength: 200,
                 ),
               ),
               const SizedBox(width: 12),
@@ -2776,6 +2777,7 @@ class _ProductEditViewState extends State<ProductEditView> {
     bool decimal = false,
     bool enabled = true,
     int maxLines = 1,
+    int? maxLength,
     String? Function(String?)? validator,
   }) {
     final theme = Theme.of(context);
@@ -2798,6 +2800,7 @@ class _ProductEditViewState extends State<ProductEditView> {
               ? TextInputType.numberWithOptions(decimal: decimal)
               : TextInputType.text,
           maxLines: maxLines,
+          maxLength: maxLength,
           validator: validator,
           style: TextStyle(
               fontSize: 13,

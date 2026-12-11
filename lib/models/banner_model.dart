@@ -2,6 +2,7 @@ enum BannerType {
   home,
   category,
   exclusive,
+  promotional,
   custom,
 }
 
@@ -15,6 +16,7 @@ class BannerModel {
   final String? placementType;
   final String? linkType;
   final String? linkValue;
+  final String? externalUrl;
   final String? targetLink;
   final String? categorySlug;
   final int priority;
@@ -31,6 +33,7 @@ class BannerModel {
     String? placementType,
     this.linkType,
     this.linkValue,
+    this.externalUrl,
     this.targetLink,
     this.categorySlug,
     this.priority = 0,
@@ -52,6 +55,8 @@ class BannerModel {
     final BannerType bType;
     if (rawUpper == 'EXCLUSIVE') {
       bType = BannerType.exclusive;
+    } else if (rawUpper == 'PROMOTIONAL') {
+      bType = BannerType.promotional;
     } else if (rawUpper == 'CATEGORY') {
       bType = BannerType.category;
     } else if (rawUpper == 'HOME' || rawUpper == 'HERO' || rawUpper.isEmpty) {
@@ -84,6 +89,7 @@ class BannerModel {
       placementType: rawUpper.isEmpty ? 'HOME' : rawUpper,
       linkType: lType,
       linkValue: lVal,
+      externalUrl: json['externalUrl']?.toString(),
       targetLink: lVal,
       categorySlug: catSlug,
       priority: rawOrder is int
@@ -106,6 +112,7 @@ class BannerModel {
             ? 'NONE'
             : linkType!.trim().toUpperCase(),
         'linkValue': linkValue ?? '',
+        'externalUrl': externalUrl ?? '',
         'displayOrder': priority,
         'isActive': isActive,
       };
@@ -120,6 +127,7 @@ class BannerModel {
     String? placementType,
     String? linkType,
     String? linkValue,
+    String? externalUrl,
     String? targetLink,
     String? categorySlug,
     int? priority,
@@ -137,6 +145,7 @@ class BannerModel {
           (type != null ? type.name.toUpperCase() : this.placementType),
       linkType: linkType ?? this.linkType,
       linkValue: linkValue ?? this.linkValue,
+      externalUrl: externalUrl ?? this.externalUrl,
       targetLink: targetLink ?? this.targetLink,
       categorySlug: categorySlug ?? this.categorySlug,
       priority: priority ?? this.priority,
@@ -145,6 +154,7 @@ class BannerModel {
     );
   }
 }
+
 class BannerImageUpload {
   final String imageUrl;
   final String imageUrlMedium;
