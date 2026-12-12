@@ -350,8 +350,8 @@ class _OrdersViewState extends State<OrdersView> {
                             runSpacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              _buildStatusBadge(order.status),
-                              Text(AppFormatters.formatCurrency(order.totalAmount)),
+                              _buildOrderStatus(order),
+                              Text(_orderAmountLabel(order)),
                             ],
                           ),
                           const SizedBox(height: 6),
@@ -376,7 +376,27 @@ class _OrdersViewState extends State<OrdersView> {
     );
   }
 
-  Widget _buildStatusBadge(OrderStatus status) {
+  String _orderAmountLabel(OrderModel order) {
+    if (order.status != OrderStatus.cancelled) {
+      return AppFormatters.formatCurrency(order.totalAmount);
+    }
+    return 'Original: ${AppFormatters.formatCurrency(order.originalOrderTotal)}'
+        ' · Due: ${AppFormatters.formatCurrency(order.totalAmount)}';
+  }
+
+  Widget _buildOrderStatus(OrderModel order) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        _buildStatusBadge(order.status, label: 'Order: ${order.status.label}'),
+        if (order.courierStatus == 'CANCELLED')
+          _buildStatusBadge(OrderStatus.cancelled, label: 'Shipment cancelled'),
+      ],
+    );
+  }
+
+  Widget _buildStatusBadge(OrderStatus status, {String? label}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
@@ -388,7 +408,7 @@ class _OrdersViewState extends State<OrdersView> {
         ),
       ),
       child: Text(
-        status.label,
+        label ?? status.label,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
@@ -1177,7 +1197,7 @@ class _OrdersViewState extends State<OrdersView> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Text(
-                                            AppFormatters.formatCurrency(order.totalAmount),
+                                            _orderAmountLabel(order),
                                             style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w800,
@@ -1239,7 +1259,7 @@ class _OrdersViewState extends State<OrdersView> {
                               ),
 
                               // Status
-                              _buildStatusBadge(order.status),
+                              _buildOrderStatus(order),
 
                               // Actions
                               Row(
