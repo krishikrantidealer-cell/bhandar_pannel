@@ -9,6 +9,7 @@ import 'package:bhandar_pannel/logic/theme/theme_bloc.dart';
 import 'package:bhandar_pannel/main.dart';
 import 'package:bhandar_pannel/presentation/views/dashboard_view.dart';
 import 'package:bhandar_pannel/presentation/views/login_view.dart';
+import 'package:bhandar_pannel/presentation/widgets/route_breadcrumbs.dart';
 import 'package:bhandar_pannel/services/bhandar_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -163,4 +164,103 @@ void main() {
       expect(dashboardBloc.isClosed, isTrue);
     });
   }
+
+  testWidgets('hard-refresh on protected route waits for session check without flashing login',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      AuthBloc.prefTokenKey: 'remembered-token',
+      AuthBloc.prefRememberMeKey: true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final mockClient = MockClient((request) async {
+      if (request.url.path.contains('/auth/me') ||
+          request.url.path.contains('/admin/me')) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'user': {
+              'id': '1',
+              'email': 'admin@test.com',
+              'name': 'Admin',
+              'role': 'ADMIN',
+            }
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(jsonEncode({'success': true, 'data': []}), 200,
+          headers: {'content-type': 'application/json'});
+    });
+
+    final repository = BhandarRepository(
+      apiService: BhandarApiService(
+        apiClient:
+            ApiClient(baseUrl: 'http://localhost:8080', httpClient: mockClient),
+      ),
+    );
+    final authBloc = AuthBloc(repository: repository, prefs: prefs);
+    final themeBloc = ThemeBloc(prefs: prefs);
+    final router = AppRouter.createRouter(authBloc);
+    router.go('/products?tab=2');
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<BhandarRepository>.value(value: repository),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<AuthBloc>.value(value: authBloc),
+            BlocProvider<ThemeBloc>.value(value: themeBloc),
+          ],
+          child: BhandarAdminApp(router: router),
+        ),
+      ),
+    );
+
+    // While AuthStatus.checking is in progress, LoginView must NOT be shown.
+    await tester.pump();
+    expect(find.byType(LoginView), findsNothing);
+    expect(find.text('Restoring admin session…'), findsOneWidget);
+
+    // Once authenticated, the exact requested route (/products?tab=2) is preserved.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(LoginView), findsNothing);
+    expect(router.routeInformationProvider.value.uri.toString(),
+        '/products?tab=2');
+  });
+
+  test('RouteBreadcrumbs.resolve builds hierarchical trails', () {
+    expect(
+      RouteBreadcrumbs.resolve(Uri.parse('/')).map((e) => e.label).toList(),
+      ['Dashboard'],
+    );
+    expect(
+      RouteBreadcrumbs.resolve(Uri.parse('/products?tab=1'))
+          .map((e) => e.label)
+          .toList(),
+      ['Dashboard', 'Products', 'Categories'],
+    );
+    expect(
+      RouteBreadcrumbs.resolve(Uri.parse('/products/p1/edit'))
+          .map((e) => e.label)
+          .toList(),
+      ['Dashboard', 'Products', 'Product Details', 'Edit Product'],
+    );
+    expect(
+      RouteBreadcrumbs.resolve(Uri.parse('/orders?status=SHIPPED'))
+          .map((e) => e.label)
+          .toList(),
+      ['Dashboard', 'Orders', 'Shipped'],
+    );
+    expect(
+      RouteBreadcrumbs.resolve(Uri.parse('/customers/c1'))
+          .map((e) => e.label)
+          .toList(),
+      ['Dashboard', 'Customers', 'Customer Profile'],
+    );
+  });
 }

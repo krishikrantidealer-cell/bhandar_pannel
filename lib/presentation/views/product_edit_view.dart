@@ -273,8 +273,10 @@ class _ProductEditViewState extends State<ProductEditView> {
     _setDescription(p.description ?? '');
     _tagsController.text = p.tags.join(', ');
 
-    final validStatuses = ['active', 'inactive', 'draft'];
-    _selectedStatus = validStatuses.contains(p.status) ? p.status : '';
+    const validStatuses = ['active', 'inactive', 'draft'];
+    final normalizedStatus = p.status.trim().toLowerCase();
+    _selectedStatus =
+        validStatuses.contains(normalizedStatus) ? normalizedStatus : 'draft';
     _isFeatured = p.isFeatured;
     _assignedCollections = List<String>.from(p.assignedCollections);
 
@@ -340,7 +342,7 @@ class _ProductEditViewState extends State<ProductEditView> {
     if (_isHtmlDescriptionMode) {
       final html = _htmlDescriptionController.text.trim();
       final hasUnsupportedStructure =
-          RegExp(r'<(?:table|details|iframe|style)\\b', caseSensitive: false)
+          RegExp(r'<(?:table|details|iframe|style)\b', caseSensitive: false)
               .hasMatch(html);
       if (hasUnsupportedStructure) {
         final proceed = await showDialog<bool>(

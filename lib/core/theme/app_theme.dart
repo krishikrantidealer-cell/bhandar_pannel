@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'app_semantic_colors.dart';
 import 'theme_palettes.dart';
 
 enum AppFontFamily {
@@ -33,13 +34,13 @@ class AppTheme {
         fontTextTheme = GoogleFonts.robotoTextTheme(base);
         break;
       case AppFontFamily.inter:
-        fontTextTheme = GoogleFonts.interTextTheme(base);
+        fontTextTheme = GoogleFonts.plusJakartaSansTextTheme(base);
         break;
     }
 
-    final primaryTextColor = isDark ? const Color(0xFFF3F6F4) : const Color(0xFF0F172A);
-    final secondaryTextColor = isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155);
-    final mutedTextColor = isDark ? const Color(0xFF93A39B) : const Color(0xFF64748B);
+    final primaryTextColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final secondaryTextColor = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
+    final mutedTextColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     return fontTextTheme.copyWith(
       displayLarge: fontTextTheme.displayLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w800, letterSpacing: -0.5),
@@ -48,15 +49,15 @@ class AppTheme {
       headlineLarge: fontTextTheme.headlineLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w700, letterSpacing: -0.3),
       headlineMedium: fontTextTheme.headlineMedium?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w700, letterSpacing: -0.2),
       headlineSmall: fontTextTheme.headlineSmall?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w600, letterSpacing: -0.2),
-      titleLarge: fontTextTheme.titleLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w700, letterSpacing: -0.2),
-      titleMedium: fontTextTheme.titleMedium?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w600, letterSpacing: -0.1),
-      titleSmall: fontTextTheme.titleSmall?.copyWith(color: secondaryTextColor, fontWeight: FontWeight.w600),
-      bodyLarge: fontTextTheme.bodyLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w500, fontSize: 14),
-      bodyMedium: fontTextTheme.bodyMedium?.copyWith(color: secondaryTextColor, fontWeight: FontWeight.w500, fontSize: 13),
-      bodySmall: fontTextTheme.bodySmall?.copyWith(color: mutedTextColor, fontWeight: FontWeight.w500, fontSize: 11.5),
-      labelLarge: fontTextTheme.labelLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w700, letterSpacing: 0.2),
-      labelMedium: fontTextTheme.labelMedium?.copyWith(color: secondaryTextColor, fontWeight: FontWeight.w600),
-      labelSmall: fontTextTheme.labelSmall?.copyWith(color: mutedTextColor, fontWeight: FontWeight.w600, letterSpacing: 0.3),
+      titleLarge: fontTextTheme.titleLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w700, letterSpacing: -0.2, fontSize: 20),
+      titleMedium: fontTextTheme.titleMedium?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w600, letterSpacing: -0.1, fontSize: 16),
+      titleSmall: fontTextTheme.titleSmall?.copyWith(color: secondaryTextColor, fontWeight: FontWeight.w600, fontSize: 14),
+      bodyLarge: fontTextTheme.bodyLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w400, fontSize: 14, height: 1.45),
+      bodyMedium: fontTextTheme.bodyMedium?.copyWith(color: secondaryTextColor, fontWeight: FontWeight.w400, fontSize: 13, height: 1.45),
+      bodySmall: fontTextTheme.bodySmall?.copyWith(color: mutedTextColor, fontWeight: FontWeight.w400, fontSize: 12, height: 1.4),
+      labelLarge: fontTextTheme.labelLarge?.copyWith(color: primaryTextColor, fontWeight: FontWeight.w600, fontSize: 13),
+      labelMedium: fontTextTheme.labelMedium?.copyWith(color: secondaryTextColor, fontWeight: FontWeight.w600, fontSize: 12),
+      labelSmall: fontTextTheme.labelSmall?.copyWith(color: mutedTextColor, fontWeight: FontWeight.w600, fontSize: 11, letterSpacing: 0.3),
     );
   }
 
@@ -88,16 +89,16 @@ class AppTheme {
             onSecondary: Colors.white,
             secondaryContainer: palette.secondary.withValues(alpha: 0.22),
             surface: palette.surfaceDark,
-            surfaceContainerLowest: const Color(0xFF0B0F0D),
-            surfaceContainerLow: const Color(0xFF111714),
-            surfaceContainer: const Color(0xFF141A17),
-            surfaceContainerHigh: const Color(0xFF1A221E),
-            onSurface: const Color(0xFFF3F6F4),
-            onSurfaceVariant: const Color(0xFFA7B5AD),
+            surfaceContainerLowest: const Color(0xFF0B1120),
+            surfaceContainerLow: const Color(0xFF111827),
+            surfaceContainer: const Color(0xFF161E2E),
+            surfaceContainerHigh: const Color(0xFF1E293B),
+            onSurface: const Color(0xFFF8FAFC),
+            onSurfaceVariant: const Color(0xFF94A3B8),
             error: const Color(0xFFEF4444),
             onError: Colors.white,
-            outline: const Color(0xFF222C27),
-            outlineVariant: const Color(0xFF2E3B34),
+            outline: const Color(0xFF1F2937),
+            outlineVariant: const Color(0xFF334155),
           )
         : ColorScheme.light(
             primary: palette.primary,
@@ -132,6 +133,7 @@ class AppTheme {
       brightness: isDark ? Brightness.dark : Brightness.light,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: isDark ? palette.backgroundDark : palette.backgroundLight,
+      fontFamily: textTheme.bodyMedium?.fontFamily,
       textTheme: textTheme,
       visualDensity: _getVisualDensity(density),
       cardTheme: CardThemeData(
@@ -226,6 +228,46 @@ class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          elevation: 0,
+          shape: roundedBorder,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colorScheme.primary,
+          shape: roundedBorder,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E2924) : const Color(0xFF0F172A),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        textStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: Colors.white,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(6),
+        radius: const Radius.circular(6),
+        thumbColor: WidgetStatePropertyAll(
+          (isDark ? Colors.white : Colors.black).withValues(alpha: 0.18),
+        ),
+      ),
+      extensions: [
+        AppSemanticColors.fromPalette(palette, isDark: isDark),
+      ],
     );
   }
 }

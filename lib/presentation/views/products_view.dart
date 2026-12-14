@@ -1,8 +1,12 @@
 import 'home_sections_view.dart';
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/routing/route_paths.dart';
+import '../../core/theme/app_semantic_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/repositories/bhandar_repository.dart';
 import '../widgets/featured_layout_dialog.dart';
@@ -11,205 +15,137 @@ import '../../logic/products/product_event.dart';
 import '../../logic/products/product_state.dart';
 import '../../logic/categories/category_bloc.dart';
 import '../../logic/categories/category_state.dart';
-import '../../logic/collections/collection_bloc.dart';
-import '../../logic/collections/collection_state.dart';
-import '../../logic/banners/banner_bloc.dart';
-import '../../logic/banners/banner_state.dart';
-import '../../logic/theme/theme_bloc.dart';
-import '../../logic/theme/theme_state.dart';
 import '../../models/product_model.dart';
 import '../widgets/custom_table.dart';
+import '../widgets/pagination_footer.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/image_preview.dart';
 import 'categories_view.dart';
 import 'collections_view.dart';
 import 'banners_view.dart';
 
-class ProductsView extends StatefulWidget {
+class ProductsView extends StatelessWidget {
   final int initialTabIndex;
   const ProductsView({super.key, this.initialTabIndex = 0});
 
   @override
-  State<ProductsView> createState() => _ProductsViewState();
-}
-
-class _ProductsViewState extends State<ProductsView>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: 5,
-      vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 3),
-    );
-    _tabController.addListener(() {
-      setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final activeIndex = initialTabIndex.clamp(0, 4);
+    final sem = AppSemanticColors.of(context);
+    final primary = Theme.of(context).colorScheme.primary;
 
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, themeState) {
-        return BlocBuilder<CategoryBloc, CategoryState>(
-          builder: (context, categoryState) {
-            return BlocBuilder<ProductBloc, ProductState>(
-              builder: (context, productState) {
-                return BlocBuilder<CollectionBloc, CollectionState>(
-                  builder: (context, collectionState) {
-                    return BlocBuilder<BannerBloc, BannerState>(
-                      builder: (context, bannerState) {
-                        final productCount = productState.allProducts.length;
-                        final productCountBadge =
-                            productState.status == ProductStatus.failure
-                                ? '!'
-                                : productState.isLoading
-                                    ? '…'
-                                    : '$productCount';
-                        final categoryCount = categoryState.categories.length;
-                        final collectionCount =
-                            collectionState.collections.length;
-                        final bannerCount = bannerState.banners.length;
+    final tabs = [
+      (0, Icons.inventory_2_outlined, 'All Products'),
+      (1, Icons.category_outlined, 'Categories'),
+      (2, Icons.collections_bookmark_outlined, 'Collections'),
+      (3, Icons.view_carousel_outlined, 'Banners'),
+      (4, Icons.view_agenda_outlined, 'Home Sections'),
+    ];
 
-                        return Scaffold(
-                          backgroundColor: Colors.transparent,
-                          body: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BlocSelector<ProductBloc, ProductState, ProductStatus>(
+            selector: (state) => state.status,
+            builder: (context, status) {
+              if (status != ProductStatus.failure) {
+                return const SizedBox.shrink();
+              }
+              return MaterialBanner(
+                content: const Text(
+                    'Products could not be loaded. Check the backend connection and try again.'),
+                leading: const Icon(Icons.cloud_off_outlined),
+                actions: [
+                  TextButton(
+                    onPressed: () =>
+                        context.read<ProductBloc>().add(const LoadProducts()),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              );
+            },
+          ),
+          // Clean Catalog Sub-Navigation Bar (seller_hub style)
+          Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: sem.headerBg,
+              border: Border(
+                bottom: BorderSide(color: sem.headerBorder, width: 1),
+              ),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (idx, icon, label) in tabs) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        onTap: () => context.go(RoutePaths.productsTab(idx)),
+                        borderRadius: BorderRadius.circular(8),
+                        hoverColor: sem.sidebarHoverBg,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: activeIndex == idx
+                                ? sem.sidebarActiveBg
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: activeIndex == idx
+                                  ? primary.withValues(alpha: 0.35)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (productState.status == ProductStatus.failure)
-                                MaterialBanner(
-                                  content: const Text(
-                                      'Products could not be loaded. Check the backend connection and try again.'),
-                                  leading: const Icon(Icons.cloud_off_outlined),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => context
-                                          .read<ProductBloc>()
-                                          .add(const LoadProducts()),
-                                      child: const Text('Retry'),
-                                    ),
-                                  ],
-                                ),
-                              // Top Sub-Navigation Tab Bar with Smooth Hover Animations
-                              Container(
-                                height: 52,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0B0F0D)
-                                      : Colors.white,
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: isDark
-                                          ? const Color(0xFF141A17)
-                                          : const Color(0xFFE2E8F0),
-                                      width: 1,
-                                    ),
-                                  ),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 6),
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    children: [
-                                      _HoverableTabButton(
-                                        icon: Icons.inventory_2_outlined,
-                                        title: 'Products',
-                                        count: productCountBadge,
-                                        isSelected: _tabController.index == 0,
-                                        isDark: isDark,
-                                        onTap: () =>
-                                            _tabController.animateTo(0),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      _HoverableTabButton(
-                                        icon: Icons.category_outlined,
-                                        title: 'Categories',
-                                        count: '$categoryCount',
-                                        isSelected: _tabController.index == 1,
-                                        isDark: isDark,
-                                        onTap: () =>
-                                            _tabController.animateTo(1),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      _HoverableTabButton(
-                                        icon:
-                                            Icons.collections_bookmark_outlined,
-                                        title: 'Collections & Crops',
-                                        count: '$collectionCount',
-                                        isSelected: _tabController.index == 2,
-                                        isDark: isDark,
-                                        onTap: () =>
-                                            _tabController.animateTo(2),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      _HoverableTabButton(
-                                        icon: Icons.view_carousel_outlined,
-                                        title: 'Banners & Promotions',
-                                        count: '$bannerCount',
-                                        isSelected: _tabController.index == 3,
-                                        isDark: isDark,
-                                        onTap: () =>
-                                            _tabController.animateTo(3),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      _HoverableTabButton(
-                                        icon: Icons.view_agenda_outlined,
-                                        title: 'Homepage Sections',
-                                        count: '',
-                                        isSelected: _tabController.index == 4,
-                                        isDark: isDark,
-                                        onTap: () => _tabController.animateTo(4),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              Icon(
+                                icon,
+                                size: 15,
+                                color: activeIndex == idx
+                                    ? sem.sidebarActiveText
+                                    : sem.textMuted,
                               ),
-
-                              // Tab Views Content
-                              Expanded(
-                                child: TabBarView(
-                                  controller: _tabController,
-                                  children: const [
-                                    // 1. Products Tab (Preserved state with AutomaticKeepAlive)
-                                    _ProductCatalogTab(),
-
-                                    // 2. Categories Tab
-                                    CategoriesView(isEmbedded: true),
-
-                                    // 3. Collection Tab
-                                    CollectionsView(isEmbedded: true),
-
-                                    // 4. Banners Tab
-                                    BannersView(isEmbedded: true),
-                                    HomeSectionsView(),
-                                  ],
+                              const SizedBox(width: 7),
+                              Text(
+                                label,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: activeIndex == idx
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: activeIndex == idx
+                                      ? sem.sidebarActiveText
+                                      : sem.textSecondary,
                                 ),
                               ),
                             ],
                           ),
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-            );
-          },
-        );
-      },
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: switch (activeIndex) {
+              1 => const CategoriesView(isEmbedded: true),
+              2 => const CollectionsView(isEmbedded: true),
+              3 => const BannersView(isEmbedded: true),
+              4 => const HomeSectionsView(),
+              _ => const _ProductCatalogTab(),
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -227,6 +163,7 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
   bool get wantKeepAlive => true;
 
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _categoryStripController = ScrollController();
   Timer? _searchDebounce;
   String _subcategory = '';
 
@@ -240,6 +177,7 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _categoryStripController.dispose();
     super.dispose();
   }
 
@@ -287,235 +225,178 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     super.build(context);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final sem = AppSemanticColors.of(context);
+    final scheme = theme.colorScheme;
+    final primary = scheme.primary;
 
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, themeState) {
-        return BlocBuilder<CategoryBloc, CategoryState>(
-          builder: (context, categoryState) {
-            return BlocBuilder<ProductBloc, ProductState>(
-              builder: (context, productState) {
-                final pagedProducts = productState.allProducts;
-                final totalItems = productState.total > 0
-                    ? productState.total
-                    : pagedProducts.length;
-                final pageSize = productState.limit;
-                final totalPages = productState.pages.clamp(1, 999999);
-                final safeCurrentPage = productState.page.clamp(1, totalPages);
-                final startIndex = (safeCurrentPage - 1) * pageSize;
-                final endIndex =
-                    (startIndex + pagedProducts.length).clamp(0, totalItems);
+    return BlocBuilder<CategoryBloc, CategoryState>(
+      builder: (context, categoryState) {
+        return BlocBuilder<ProductBloc, ProductState>(
+          builder: (context, productState) {
+            final pagedProducts = productState.allProducts;
+            final totalItems = productState.total > 0
+                ? productState.total
+                : pagedProducts.length;
+            final pageSize = productState.limit;
+            final totalPages = productState.pages.clamp(1, 999999);
+            final safeCurrentPage = productState.page.clamp(1, totalPages);
+            final startIndex = (safeCurrentPage - 1) * pageSize;
+            final endIndex =
+                (startIndex + pagedProducts.length).clamp(0, totalItems);
 
-                // Compute deduplicated categories based on category selection
-                final List<String> distinctCategoryNames = [];
-                for (final c in categoryState.categories) {
-                  final n = c.name.trim();
-                  if (n.isNotEmpty && !distinctCategoryNames.contains(n)) {
-                    distinctCategoryNames.add(n);
-                  }
-                }
+            final List<String> distinctCategoryNames = [];
+            for (final c in categoryState.categories) {
+              final n = c.name.trim();
+              if (n.isNotEmpty && !distinctCategoryNames.contains(n)) {
+                distinctCategoryNames.add(n);
+              }
+            }
 
-                return LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final isMobile = width < 700;
-                    final isCompactTable = width < 760;
-                    final theme = Theme.of(context);
-                    final scheme = theme.colorScheme;
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final isMobile = width < 700;
+                final isCompactTable = width < 760;
 
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.all(isMobile ? 12 : 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 0. Master Catalog Header
-                          _buildCatalogHeader(
-                            context: context,
-                            isMobile: isMobile,
-                            isDark: isDark,
-                            primary: themeState.currentPalette.primary,
-                            totalProducts: totalItems,
-                          ),
-                          const SizedBox(height: 12),
+                return SingleChildScrollView(
+                  padding: EdgeInsets.all(isMobile ? 12 : 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // 0. Master Catalog Header
+                      _buildCatalogHeader(
+                        context: context,
+                        sem: sem,
+                        isMobile: isMobile,
+                        isDark: isDark,
+                        primary: primary,
+                        totalProducts: totalItems,
+                        isLoading: productState.isLoading,
+                      ),
+                      const SizedBox(height: 14),
 
-                          // 1. Unified Responsive Filter Toolbar
-                          _buildFilterToolbar(
-                            context: context,
-                            isMobile: isMobile,
-                            isDark: isDark,
-                            scheme: scheme,
-                            distinctCategoryNames: distinctCategoryNames,
-                            productState: productState,
-                            categoryState: categoryState,
-                          ),
-                          const SizedBox(height: 12),
+                      // 1. Unified Responsive Filter Toolbar
+                      _buildFilterToolbar(
+                        context: context,
+                        sem: sem,
+                        isMobile: isMobile,
+                        isDark: isDark,
+                        scheme: scheme,
+                        distinctCategoryNames: distinctCategoryNames,
+                        productState: productState,
+                        categoryState: categoryState,
+                      ),
+                      const SizedBox(height: 10),
 
-                          // 2. Products Catalog (Cards on Mobile, Table on Desktop)
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOutCubic,
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? themeState.currentPalette.surfaceDark
-                                  : themeState.currentPalette.surfaceLight,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF222C27)
-                                    : const Color(0xFFE2E8F0),
-                                width: 1,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(isMobile ? 10 : 14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    alignment: WrapAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Product Catalog ($totalItems Products)',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.2,
-                                          color: isDark
-                                              ? const Color(0xFFF8FAFC)
-                                              : const Color(0xFF0F172A),
-                                        ),
-                                      ),
-                                      if (productState.selectedCategory !=
-                                              null ||
-                                          productState.selectedSubCategory !=
-                                              null)
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          children: [
-                                            if (productState.selectedCategory !=
-                                                null)
-                                              Chip(
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 6),
-                                                label: Text(
-                                                  'Category: ${productState.selectedCategory}',
-                                                  style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.w600),
-                                                ),
-                                                onDeleted: () {
-                                                  setState(
-                                                      () => _subcategory = '');
-                                                  context
-                                                      .read<ProductBloc>()
-                                                      .add(
-                                                          const LoadProductsPage(
-                                                        page: 1,
-                                                        clearCategoryId: true,
-                                                        clearCategoryName: true,
-                                                      ));
-                                                },
-                                              ),
-                                            if (productState
-                                                    .selectedSubCategory !=
-                                                null)
-                                              Chip(
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 6),
-                                                label: Text(
-                                                  'Sub-Category: ${productState.selectedSubCategory}',
-                                                  style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.w600),
-                                                ),
-                                                onDeleted: () {
-                                                  setState(
-                                                      () => _subcategory = '');
-                                                  context.read<ProductBloc>().add(
-                                                      const FilterProductsBySubCategory(
-                                                          null));
-                                                },
-                                              ),
-                                          ],
-                                        ),
-                                    ],
+                      // 1b. Refined Category Filter Strip (seller_hub style)
+                      if (distinctCategoryNames.isNotEmpty) ...[
+                        _buildCategoryFilterStrip(
+                          context: context,
+                          sem: sem,
+                          primary: primary,
+                          distinctCategoryNames: distinctCategoryNames,
+                          productState: productState,
+                          categoryState: categoryState,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // 1c. Active Filter Banner (seller_hub style)
+                      if (_hasActiveFilters(productState)) ...[
+                        _buildActiveFilterBanner(
+                          context: context,
+                          sem: sem,
+                          productState: productState,
+                          totalItems: totalItems,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // 2. Products Catalog (Cards on Mobile, Table on Desktop)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: sem.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: sem.borderSubtle),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (isCompactTable)
+                              Padding(
+                                padding: EdgeInsets.all(isMobile ? 10 : 14),
+                                child: _buildMobileProductList(
+                                  pagedProducts: pagedProducts,
+                                  isLoading: productState.isLoading,
+                                  isDark: isDark,
+                                  primary: primary,
+                                  categories: categoryState.categories,
+                                ),
+                              )
+                            else
+                              CustomTable(
+                                minWidth: 1040,
+                                flush: true,
+                                isLoading: productState.isLoading,
+                                loadingRowCount: 8,
+                                columns: const [
+                                  TableColumnDef(label: 'Product', flex: 4),
+                                  TableColumnDef(label: 'Category', flex: 2),
+                                  TableColumnDef(label: 'Price', width: 120),
+                                  TableColumnDef(label: 'Variants', width: 155),
+                                  TableColumnDef(label: 'Brand', width: 160),
+                                  TableColumnDef(
+                                      label: 'Availability', width: 145),
+                                  TableColumnDef(label: 'Status', width: 96),
+                                  TableColumnDef(
+                                    label: 'Actions',
+                                    width: 110,
+                                    alignment: Alignment.centerRight,
                                   ),
-                                  const SizedBox(height: 12),
-                                  if (isCompactTable)
-                                    _buildMobileProductList(
-                                      pagedProducts: pagedProducts,
-                                      isLoading: productState.isLoading,
-                                      isDark: isDark,
-                                      primary:
-                                          themeState.currentPalette.primary,
-                                      categories: categoryState.categories,
-                                    )
-                                  else
-                                    CustomTable(
-                                      minWidth: 1160,
-                                      isLoading: productState.isLoading,
-                                      loadingRowCount: 8,
-                                      columns: const [
-                                        TableColumnDef(
-                                            label: 'Image', width: 50),
-                                        TableColumnDef(
-                                            label: 'Product-Title', flex: 3),
-                                        TableColumnDef(
-                                            label: 'Category', flex: 2),
-                                        TableColumnDef(label: 'Price', flex: 2),
-                                        TableColumnDef(
-                                            label: 'Variants', width: 132),
-                                        TableColumnDef(
-                                            label: 'Brand', width: 230),
-                                        TableColumnDef(
-                                            label: 'Availability', width: 150),
-                                        TableColumnDef(
-                                            label: 'Status', flex: 1),
-                                        TableColumnDef(
-                                            label: 'Actions',
-                                            width: 105,
-                                            alignment: Alignment.centerRight),
-                                      ],
-                                      rows: pagedProducts.map((prod) {
-                                        final categoryName =
-                                            prod.resolveCategoryName(
-                                                categoryState.categories);
+                                ],
+                                rows: pagedProducts.map((prod) {
+                                  final categoryName =
+                                      prod.resolveCategoryName(
+                                    categoryState.categories,
+                                  );
 
-                                        return [
-                                          // Image (Click to enlarge)
-                                          ImagePreview(
-                                            url: prod.images.isNotEmpty
-                                                ? prod.images.first
-                                                : null,
-                                            width: 36,
-                                            height: 36,
-                                            borderRadius: 6,
-                                            enableEnlarge: true,
-                                            title: prod.title,
-                                            subtitle: categoryName.isNotEmpty
-                                                ? categoryName
-                                                : null,
-                                            images: prod.images,
+                                  return [
+                                    // Product (Thumbnail + Title + SKU)
+                                    InkWell(
+                                      onTap: () =>
+                                          _showProductDetailsModal(prod),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: sem.surfaceSubtle,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                  color: sem.borderSubtle),
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: ImagePreview(
+                                              url: prod.images.isNotEmpty
+                                                  ? prod.images.first
+                                                  : null,
+                                              width: 40,
+                                              height: 40,
+                                              borderRadius: 8,
+                                              enableEnlarge: true,
+                                              title: prod.title,
+                                              subtitle: categoryName.isNotEmpty
+                                                  ? categoryName
+                                                  : null,
+                                              images: prod.images,
+                                            ),
                                           ),
-
-                                          // Title (Clickable)
-                                          InkWell(
-                                            onTap: () =>
-                                                _showProductDetailsModal(prod),
-                                            borderRadius:
-                                                BorderRadius.circular(4),
+                                          const SizedBox(width: 12),
+                                          Expanded(
                                             child: Column(
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
@@ -528,15 +409,14 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
                                                     Flexible(
                                                       child: Text(
                                                         prod.title,
-                                                        style: TextStyle(
+                                                        style: GoogleFonts
+                                                            .plusJakartaSans(
                                                           fontWeight:
-                                                              FontWeight.w700,
+                                                              FontWeight.w600,
                                                           fontSize: 13,
-                                                          color: isDark
-                                                              ? const Color(
-                                                                  0xFFF8FAFC)
-                                                              : const Color(
-                                                                  0xFF0F172A),
+                                                          height: 1.3,
+                                                          color:
+                                                              sem.textPrimary,
                                                         ),
                                                         maxLines: 2,
                                                         overflow: TextOverflow
@@ -544,38 +424,37 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
                                                       ),
                                                     ),
                                                     if (prod.buy1get1) ...[
-                                                      const SizedBox(width: 4),
+                                                      const SizedBox(width: 6),
                                                       Container(
                                                         padding:
                                                             const EdgeInsets
                                                                 .symmetric(
                                                                 horizontal: 5,
-                                                                vertical: 1),
+                                                                vertical: 1.5),
                                                         decoration:
                                                             BoxDecoration(
-                                                          color: const Color(
-                                                                  0xFFEF4444)
+                                                          color: sem.danger
                                                               .withValues(
                                                                   alpha: 0.12),
                                                           borderRadius:
                                                               BorderRadius
-                                                                  .circular(3),
+                                                                  .circular(4),
                                                           border: Border.all(
-                                                            color: const Color(
-                                                                    0xFFEF4444)
+                                                            color: sem.danger
                                                                 .withValues(
-                                                                    alpha: 0.4),
+                                                                    alpha:
+                                                                        0.35),
                                                             width: 0.8,
                                                           ),
                                                         ),
-                                                        child: const Text(
+                                                        child: Text(
                                                           '1+1 Free',
-                                                          style: TextStyle(
+                                                          style: GoogleFonts
+                                                              .plusJakartaSans(
                                                             fontSize: 9.5,
                                                             fontWeight:
-                                                                FontWeight.w800,
-                                                            color: Color(
-                                                                0xFFEF4444),
+                                                                FontWeight.w700,
+                                                            color: sem.danger,
                                                           ),
                                                         ),
                                                       ),
@@ -587,507 +466,221 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
                                                   Padding(
                                                     padding:
                                                         const EdgeInsets.only(
-                                                            top: 1),
+                                                            top: 2),
                                                     child: Text(
-                                                      'Option: ${prod.sku!}',
-                                                      style: TextStyle(
+                                                      'SKU: ${prod.sku!}',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: GoogleFonts
+                                                          .plusJakartaSans(
                                                         fontSize: 11,
                                                         fontWeight:
                                                             FontWeight.w500,
-                                                        color: isDark
-                                                            ? const Color(
-                                                                0xFFCBD5E1)
-                                                            : const Color(
-                                                                0xFF475569),
+                                                        color: sem.textMuted,
                                                       ),
                                                     ),
                                                   ),
                                               ],
                                             ),
                                           ),
-
-                                          // Category
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 7,
-                                                      vertical: 3),
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        const Color(0xFF059669)
-                                                            .withValues(
-                                                                alpha: 0.12),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            4),
-                                                    border: Border.all(
-                                                      color: const Color(
-                                                              0xFF059669)
-                                                          .withValues(
-                                                              alpha: 0.3),
-                                                      width: 0.8,
-                                                    ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      const Icon(
-                                                          Icons
-                                                              .category_rounded,
-                                                          size: 11,
-                                                          color: Color(
-                                                              0xFF059669)),
-                                                      const SizedBox(width: 4),
-                                                      Flexible(
-                                                        child: Text(
-                                                          categoryName,
-                                                          style:
-                                                              const TextStyle(
-                                                            fontSize: 11.5,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            color: Color(
-                                                                0xFF059669),
-                                                          ),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-
-                                          // Price & MRP
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    '₹${prod.price.toStringAsFixed(0)}',
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: isDark
-                                                          ? const Color(
-                                                              0xFF34D399)
-                                                          : const Color(
-                                                              0xFF059669),
-                                                    ),
-                                                  ),
-                                                  if (prod.mrp >
-                                                      prod.price) ...[
-                                                    const SizedBox(width: 5),
-                                                    Text(
-                                                      '₹${prod.mrp.toStringAsFixed(0)}',
-                                                      style: TextStyle(
-                                                        fontSize: 10.5,
-                                                        decoration:
-                                                            TextDecoration
-                                                                .lineThrough,
-                                                        color: isDark
-                                                            ? const Color(
-                                                                0xFF94A3B8)
-                                                            : const Color(
-                                                                0xFF94A3B8),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-
-                                          // Variants Count & Preview
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: isDark
-                                                      ? const Color(0xFF141A17)
-                                                      : const Color(0xFFF1F5F9),
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                  border: Border.all(
-                                                    color: isDark
-                                                        ? const Color(
-                                                            0xFF222C27)
-                                                        : const Color(
-                                                            0xFFCBD5E1),
-                                                    width: 0.8,
-                                                  ),
-                                                ),
-                                                child: Text(
-                                                  prod.variants.length <= 1
-                                                      ? '1 Variant'
-                                                      : '${prod.variants.length} Variants',
-                                                  style: TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: isDark
-                                                        ? const Color(
-                                                            0xFFF8FAFC)
-                                                        : const Color(
-                                                            0xFF0F172A),
-                                                  ),
-                                                ),
-                                              ),
-                                              if (prod.variants.isNotEmpty &&
-                                                  prod.variants.first.title !=
-                                                      'Default') ...[
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  prod.variants
-                                                          .map((v) => v.title)
-                                                          .take(2)
-                                                          .join(', ') +
-                                                      (prod.variants.length > 2
-                                                          ? '...'
-                                                          : ''),
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w500,
-                                                    color: isDark
-                                                        ? const Color(
-                                                            0xFFCBD5E1)
-                                                        : const Color(
-                                                            0xFF475569),
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-
-                                          // Brand has its own fixed-width cell so it
-                                          // remains visually separate from variants.
-                                          Padding(
-                                            padding:
-                                                const EdgeInsets.only(left: 12),
-                                            child: Text(
-                                              prod.brand.isEmpty
-                                                  ? '—'
-                                                  : prod.brand,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                color: isDark
-                                                    ? const Color(0xFFF8FAFC)
-                                                    : const Color(0xFF1E293B),
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-
-                                          // Availability is derived from active variant stock.
-                                          _buildAvailabilityBadge(prod),
-
-                                          // Status
-                                          prod.isDeleted
-                                              ? StatusBadge.danger('Deleted')
-                                              : prod.status == 'active'
-                                                  ? StatusBadge.success(
-                                                      'Active')
-                                                  : prod.status == 'draft'
-                                                      ? StatusBadge.warning(
-                                                          'Draft')
-                                                      : StatusBadge.neutral(
-                                                          'Archived'),
-
-                                          // Actions
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              TableActionButton.view(
-                                                tooltip: 'View Details',
-                                                onTap: () =>
-                                                    _showProductDetailsModal(
-                                                        prod),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              if (prod.isDeleted)
-                                                IconButton(
-                                                  tooltip: 'Restore Product',
-                                                  icon: const Icon(
-                                                      Icons
-                                                          .restore_from_trash_rounded,
-                                                      size: 18,
-                                                      color: Color(0xFF10B981)),
-                                                  onPressed: () => context
-                                                      .read<ProductBloc>()
-                                                      .add(RestoreProductEvent(
-                                                          prod.id)),
-                                                )
-                                              else ...[
-                                                TableActionButton.edit(
-                                                  tooltip: 'Edit Product',
-                                                  color: themeState
-                                                      .currentPalette.primary,
-                                                  onTap: () =>
-                                                      _showAddEditProductModal(
-                                                          existingProduct:
-                                                              prod),
-                                                ),
-                                                const SizedBox(width: 5),
-                                                TableActionButton.delete(
-                                                  tooltip: 'Delete Product',
-                                                  onTap: () =>
-                                                      _confirmDeleteProduct(
-                                                          prod),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ];
-                                      }).toList(),
-                                    ),
-
-                                  const SizedBox(height: 10),
-
-                                  // Pagination Controls Footer
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 350),
-                                    curve: Curves.easeInOutCubic,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF0B0F0D)
-                                              .withValues(alpha: 0.4)
-                                          : const Color(0xFFF8FAFC),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? const Color(0xFF222C27)
-                                            : const Color(0xFFE2E8F0),
-                                        width: 0.8,
+                                        ],
                                       ),
                                     ),
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      runSpacing: 8,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        // Left: Item counts & Page size selector
-                                        Wrap(
-                                          spacing: 10,
-                                          runSpacing: 6,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              totalItems == 0
-                                                  ? 'No products found'
-                                                  : 'Showing ${startIndex + 1}–$endIndex of $totalItems products',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: isDark
-                                                    ? const Color(0xFFF1F5F9)
-                                                    : const Color(0xFF334155),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 14),
-                                            Text(
-                                              'Rows per page:',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: isDark
-                                                    ? const Color(0xFFF1F5F9)
-                                                    : const Color(0xFF334155),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            DropdownButtonHideUnderline(
-                                              child: DropdownButton<int>(
-                                                value: [10, 25, 50, 100]
-                                                        .contains(pageSize)
-                                                    ? pageSize
-                                                    : 25,
-                                                dropdownColor: isDark
-                                                    ? const Color(0xFF141A17)
-                                                    : Colors.white,
-                                                items: const [
-                                                  DropdownMenuItem(
-                                                      value: 10,
-                                                      child: Text('10',
-                                                          style: TextStyle(
-                                                              fontSize: 12))),
-                                                  DropdownMenuItem(
-                                                      value: 25,
-                                                      child: Text('25',
-                                                          style: TextStyle(
-                                                              fontSize: 12))),
-                                                  DropdownMenuItem(
-                                                      value: 50,
-                                                      child: Text('50',
-                                                          style: TextStyle(
-                                                              fontSize: 12))),
-                                                  DropdownMenuItem(
-                                                      value: 100,
-                                                      child: Text('100',
-                                                          style: TextStyle(
-                                                              fontSize: 12))),
-                                                ],
-                                                onChanged: (val) {
-                                                  if (val != null) {
-                                                    context
-                                                        .read<ProductBloc>()
-                                                        .add(LoadProductsPage(
-                                                            page: 1,
-                                                            limit: val));
-                                                  }
-                                                },
-                                              ),
-                                            ),
-                                          ],
-                                        ),
 
-                                        // Right: Page navigation buttons
-                                        Wrap(
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            IconButton(
-                                              icon: const Icon(
-                                                  Icons.first_page_rounded,
-                                                  size: 18),
-                                              padding: EdgeInsets.zero,
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                      width: 26, height: 26),
-                                              tooltip: 'First Page',
-                                              onPressed: safeCurrentPage > 1 &&
-                                                      !productState.isLoading
-                                                  ? () => context
-                                                      .read<ProductBloc>()
-                                                      .add(
-                                                          const LoadProductsPage(
-                                                              page: 1))
-                                                  : null,
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                  Icons.chevron_left_rounded,
-                                                  size: 18),
-                                              padding: EdgeInsets.zero,
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                      width: 26, height: 26),
-                                              tooltip: 'Previous Page',
-                                              onPressed: safeCurrentPage > 1 &&
-                                                      !productState.isLoading
-                                                  ? () => context
-                                                      .read<ProductBloc>()
-                                                      .add(LoadProductsPage(
-                                                          page:
-                                                              safeCurrentPage -
-                                                                  1))
-                                                  : null,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: themeState
-                                                    .currentPalette.primary
-                                                    .withValues(alpha: 0.12),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: Text(
-                                                'Page $safeCurrentPage of $totalPages',
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: themeState
-                                                      .currentPalette.primary,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            IconButton(
-                                              icon: const Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  size: 18),
-                                              padding: EdgeInsets.zero,
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                      width: 26, height: 26),
-                                              tooltip: 'Next Page',
-                                              onPressed: safeCurrentPage <
-                                                          totalPages &&
-                                                      !productState.isLoading
-                                                  ? () => context
-                                                      .read<ProductBloc>()
-                                                      .add(LoadProductsPage(
-                                                          page:
-                                                              safeCurrentPage +
-                                                                  1))
-                                                  : null,
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                  Icons.last_page_rounded,
-                                                  size: 18),
-                                              padding: EdgeInsets.zero,
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                      width: 26, height: 26),
-                                              tooltip: 'Last Page',
-                                              onPressed: safeCurrentPage <
-                                                          totalPages &&
-                                                      !productState.isLoading
-                                                  ? () => context
-                                                      .read<ProductBloc>()
-                                                      .add(LoadProductsPage(
-                                                          page: totalPages))
-                                                  : null,
-                                            ),
-                                          ],
+                                    // Category (clean neutral tag)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3.5),
+                                        decoration: BoxDecoration(
+                                          color: sem.surfaceSubtle,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          border:
+                                              Border.all(color: sem.borderSubtle),
                                         ),
+                                        child: Text(
+                                          categoryName.isEmpty
+                                              ? 'Uncategorized'
+                                              : categoryName,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: sem.textSecondary,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Price & MRP
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '₹${prod.price.toStringAsFixed(0)}',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: sem.textPrimary,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures()
+                                            ],
+                                          ),
+                                        ),
+                                        if (prod.mrp > prod.price)
+                                          Text(
+                                            '₹${prod.mrp.toStringAsFixed(0)}',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                              decoration:
+                                                  TextDecoration.lineThrough,
+                                              color: sem.textMuted,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures()
+                                              ],
+                                            ),
+                                          ),
                                       ],
                                     ),
-                                  ),
-                                ],
+
+                                    // Variants Count & Hover Dropdown
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _VariantsHoverBadge(
+                                          variants: prod.variants,
+                                          onTap: () =>
+                                              _showProductDetailsModal(prod),
+                                        ),
+                                        if (prod.variants.isNotEmpty &&
+                                            prod.variants.first.title !=
+                                                'Default') ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            prod.variants
+                                                    .map((v) => v.title)
+                                                    .take(2)
+                                                    .join(', ') +
+                                                (prod.variants.length > 2
+                                                    ? '…'
+                                                    : ''),
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                              color: sem.textMuted,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+
+                                    // Brand
+                                    Text(
+                                      prod.brand.isEmpty ? '—' : prod.brand,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: prod.brand.isEmpty
+                                            ? sem.textMuted
+                                            : sem.textSecondary,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+
+                                    // Availability
+                                    _buildAvailabilityBadge(prod),
+
+                                    // Status
+                                    prod.isDeleted
+                                        ? StatusBadge.danger('Deleted')
+                                        : prod.status == 'active'
+                                            ? StatusBadge.success('Active')
+                                            : prod.status == 'draft'
+                                                ? StatusBadge.warning('Draft')
+                                                : StatusBadge.neutral(
+                                                    'Archived'),
+
+                                    // Actions
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        TableActionButton.view(
+                                          tooltip: 'View Details',
+                                          onTap: () =>
+                                              _showProductDetailsModal(prod),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        if (prod.isDeleted)
+                                          IconButton(
+                                            tooltip: 'Restore Product',
+                                            icon: Icon(
+                                              Icons.restore_from_trash_rounded,
+                                              size: 18,
+                                              color: sem.success,
+                                            ),
+                                            onPressed: () => context
+                                                .read<ProductBloc>()
+                                                .add(RestoreProductEvent(
+                                                    prod.id)),
+                                          )
+                                        else ...[
+                                          TableActionButton.edit(
+                                            tooltip: 'Edit Product',
+                                            color: primary,
+                                            onTap: () =>
+                                                _showAddEditProductModal(
+                                                    existingProduct: prod),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          TableActionButton.delete(
+                                            tooltip: 'Delete Product',
+                                            onTap: () =>
+                                                _confirmDeleteProduct(prod),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ];
+                                }).toList(),
                               ),
+
+                            // Enterprise Pagination Footer (seller_hub style)
+                            PaginationFooter(
+                              totalItems: totalItems,
+                              totalPages: totalPages,
+                              currentPage: safeCurrentPage,
+                              rowsPerPage: pageSize,
+                              rowsPerPageOptions: const [10, 25, 50, 100],
+                              startIndex: startIndex,
+                              endIndex: endIndex,
+                              isWide: !isMobile,
+                              isLoading: productState.isLoading,
+                              itemLabel: 'products',
+                              onPageChanged: (newPage) => context
+                                  .read<ProductBloc>()
+                                  .add(LoadProductsPage(page: newPage)),
+                              onRowsPerPageChanged: (newRows) => context
+                                  .read<ProductBloc>()
+                                  .add(LoadProductsPage(
+                                      page: 1, limit: newRows)),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 );
               },
             );
@@ -1099,21 +692,22 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
 
   Widget _buildCatalogHeader({
     required BuildContext context,
+    required AppSemanticColors sem,
     required bool isMobile,
     required bool isDark,
     required Color primary,
     required int totalProducts,
+    required bool isLoading,
   }) {
-    final scheme = Theme.of(context).colorScheme;
     final titleBlock = Row(
       children: [
         Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: primary.withValues(alpha: isDark ? .20 : .12),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: primary.withValues(alpha: .28)),
+            color: primary.withValues(alpha: isDark ? 0.18 : 0.1),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: primary.withValues(alpha: 0.25)),
           ),
           child: Icon(Icons.inventory_2_rounded, size: 20, color: primary),
         ),
@@ -1122,23 +716,48 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Products Catalog',
-                style: TextStyle(
-                  fontSize: isMobile ? 16 : 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                  color: scheme.onSurface,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Products Catalog',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: isMobile ? 16 : 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: primary.withValues(alpha: 0.22)),
+                    ),
+                    child: Text(
+                      '${AppFormatters.formatNumber(totalProducts)} items',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 2),
               Text(
-                '$totalProducts items · Manage pricing, variants, stock & featured order',
+                'Manage pricing, variants, stock & featured storefront order',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12.5,
+                  color: sem.textSecondary,
                 ),
               ),
             ],
@@ -1150,14 +769,51 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     final actions = Wrap(
       spacing: 8,
       runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         OutlinedButton.icon(
-          icon: const Icon(Icons.star_outline_rounded, size: 17),
-          label: const Text('Arrange Featured'),
+          icon: isLoading
+              ? SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: sem.textSecondary,
+                  ),
+                )
+              : const Icon(Icons.refresh_rounded, size: 16),
+          label: const Text('Refresh'),
           style: OutlinedButton.styleFrom(
+            foregroundColor: sem.textSecondary,
+            side: BorderSide(color: sem.borderSubtle),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            textStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          onPressed: isLoading
+              ? null
+              : () => context
+                  .read<ProductBloc>()
+                  .add(const LoadProductsPage(page: 1)),
+        ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.star_outline_rounded, size: 16),
+          label: const Text('Arrange Featured'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: sem.textPrimary,
+            side: BorderSide(color: sem.borderSubtle),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            textStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
           onPressed: () async {
@@ -1181,14 +837,15 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            textStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text(
-            'Add Product',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
+          icon: const Icon(Icons.add_rounded, size: 17),
+          label: const Text('Add Product'),
         ),
       ],
     );
@@ -1196,19 +853,9 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     return Container(
       padding: EdgeInsets.all(isMobile ? 14 : 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              primary.withValues(alpha: isDark ? .14 : .07),
-              scheme.surface,
-            ),
-            scheme.surface,
-          ],
-        ),
-        border: Border.all(color: primary.withValues(alpha: .22)),
+        color: sem.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sem.borderSubtle),
       ),
       child: isMobile
           ? Column(
@@ -1231,6 +878,7 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
 
   Widget _buildFilterToolbar({
     required BuildContext context,
+    required AppSemanticColors sem,
     required bool isMobile,
     required bool isDark,
     required ColorScheme scheme,
@@ -1238,13 +886,12 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     required ProductState productState,
     required CategoryState categoryState,
   }) {
-    final theme = Theme.of(context);
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: .22)),
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: sem.borderSubtle),
     );
     final focusedBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       borderSide: BorderSide(color: scheme.primary, width: 1.4),
     );
     InputDecoration inputDec({
@@ -1254,18 +901,18 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     }) =>
         InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(
+          hintStyle: GoogleFonts.plusJakartaSans(
             fontSize: 12.5,
-            color: scheme.onSurfaceVariant.withValues(alpha: .8),
+            color: sem.textMuted,
           ),
           isDense: true,
           filled: true,
-          fillColor: scheme.surface,
+          fillColor: sem.surfaceSubtle,
           contentPadding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-          prefixIcon: Icon(icon, size: 17, color: scheme.onSurfaceVariant),
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          prefixIcon: Icon(icon, size: 16, color: sem.textMuted),
           prefixIconConstraints:
-              const BoxConstraints(minWidth: 38, minHeight: 38),
+              const BoxConstraints(minWidth: 36, minHeight: 36),
           suffixIcon: suffix,
           border: border,
           enabledBorder: border,
@@ -1280,6 +927,7 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
         color: scheme.onSurface,
       ),
       onChanged: (val) {
+        setState(() {});
         _searchDebounce?.cancel();
         _searchDebounce = Timer(const Duration(milliseconds: 350), () {
           if (!mounted) return;
@@ -1462,39 +1110,38 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     );
 
     final includeDeletedChip = FilterChip(
-      label: const Text('Show deleted', style: TextStyle(fontSize: 12)),
+      showCheckmark: false,
+      elevation: 0,
+      pressElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      labelPadding: EdgeInsets.zero,
+      label: Text(
+        'Show deleted',
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 12,
+          fontWeight:
+              productState.includeDeleted ? FontWeight.w700 : FontWeight.w600,
+          color: productState.includeDeleted ? Colors.white : sem.textSecondary,
+        ),
+      ),
       selected: productState.includeDeleted,
+      selectedColor: scheme.primary,
+      backgroundColor: sem.surfaceSubtle,
+      side: BorderSide(
+        color: productState.includeDeleted ? scheme.primary : sem.borderSubtle,
+      ),
       onSelected: (selected) => context
           .read<ProductBloc>()
           .add(LoadProductsPage(page: 1, includeDeleted: selected)),
     );
 
-    final hasActiveFilters = _searchController.text.isNotEmpty ||
-        productState.selectedCategory != null ||
-        productState.selectedCategoryId != null ||
-        _subcategory.isNotEmpty ||
-        productState.statusFilter != 'ALL' ||
-        productState.availabilityFilter.isNotEmpty ||
-        productState.featuredFilter != null ||
-        productState.includeDeleted;
+    final hasActiveFilters = _hasActiveFilters(productState);
 
     final resetButton = TextButton.icon(
-      onPressed: () {
-        _searchDebounce?.cancel();
-        _searchController.clear();
-        setState(() => _subcategory = '');
-        context.read<ProductBloc>().add(const LoadProductsPage(
-              page: 1,
-              search: '',
-              clearCategoryId: true,
-              clearCategoryName: true,
-              clearCollectionId: true,
-              statusFilter: 'ALL',
-              clearAvailabilityFilter: true,
-              clearFeaturedFilter: true,
-              includeDeleted: false,
-            ));
-      },
+      onPressed: _resetAllFilters,
       icon: const Icon(Icons.restart_alt_rounded, size: 16),
       label: const Text('Reset'),
     );
@@ -1502,9 +1149,9 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     return Container(
       padding: EdgeInsets.all(isMobile ? 10 : 12),
       decoration: BoxDecoration(
-        color: scheme.onSurface.withValues(alpha: isDark ? .04 : .025),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: .16)),
+        color: sem.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sem.borderSubtle),
       ),
       child: isMobile
           ? Column(
@@ -1558,6 +1205,290 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     );
   }
 
+  bool _hasActiveFilters(ProductState productState) {
+    return _searchController.text.isNotEmpty ||
+        productState.selectedCategory != null ||
+        productState.selectedCategoryId != null ||
+        _subcategory.isNotEmpty ||
+        productState.statusFilter != 'ALL' ||
+        productState.availabilityFilter.isNotEmpty ||
+        productState.featuredFilter != null ||
+        productState.includeDeleted;
+  }
+
+  void _resetAllFilters() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() => _subcategory = '');
+    context.read<ProductBloc>().add(const LoadProductsPage(
+          page: 1,
+          search: '',
+          clearCategoryId: true,
+          clearCategoryName: true,
+          clearCollectionId: true,
+          statusFilter: 'ALL',
+          clearAvailabilityFilter: true,
+          clearFeaturedFilter: true,
+          includeDeleted: false,
+        ));
+  }
+
+  Widget _buildCategoryFilterStrip({
+    required BuildContext context,
+    required AppSemanticColors sem,
+    required Color primary,
+    required List<String> distinctCategoryNames,
+    required ProductState productState,
+    required CategoryState categoryState,
+  }) {
+    final options = ['All', ...distinctCategoryNames];
+    final selectedCat = productState.selectedCategory ?? 'All';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: sem.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sem.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.filter_list_rounded, size: 14, color: sem.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'By Category',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                  color: sem.textMuted,
+                ),
+              ),
+            ],
+          ),
+          Container(
+            width: 1,
+            height: 18,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            color: sem.borderSubtle,
+          ),
+          Expanded(
+            child: Listener(
+              onPointerSignal: (event) {
+                if (event is PointerScrollEvent &&
+                    _categoryStripController.hasClients) {
+                  final delta = event.scrollDelta.dx != 0
+                      ? event.scrollDelta.dx
+                      : event.scrollDelta.dy;
+                  final target = (_categoryStripController.offset + delta)
+                      .clamp(
+                          0.0,
+                          _categoryStripController
+                              .position.maxScrollExtent);
+                  _categoryStripController.jumpTo(target);
+                }
+              },
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: {
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.mouse,
+                    PointerDeviceKind.trackpad,
+                  },
+                ),
+                child: SingleChildScrollView(
+                  controller: _categoryStripController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    children: options.map((cat) {
+                      final isSelected = selectedCat == cat;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          showCheckmark: false,
+                          elevation: 0,
+                          pressElevation: 0,
+                          surfaceTintColor: Colors.transparent,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          labelPadding: EdgeInsets.zero,
+                          label: Text(
+                            cat,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color:
+                                  isSelected ? Colors.white : sem.textSecondary,
+                            ),
+                          ),
+                          selected: isSelected,
+                          selectedColor: primary,
+                          backgroundColor: sem.surfaceSubtle,
+                          side: BorderSide(
+                            color: isSelected ? primary : sem.borderSubtle,
+                          ),
+                          onSelected: (_) {
+                            setState(() => _subcategory = '');
+                            if (cat == 'All') {
+                              context.read<ProductBloc>().add(
+                                    const LoadProductsPage(
+                                      page: 1,
+                                      clearCategoryId: true,
+                                      clearCategoryName: true,
+                                    ),
+                                  );
+                            } else {
+                              final matched = categoryState.categories
+                                  .where((c) => c.name.trim() == cat.trim())
+                                  .firstOrNull;
+                              context.read<ProductBloc>().add(
+                                    LoadProductsPage(
+                                      page: 1,
+                                      categoryId: matched?.id,
+                                      clearCategoryId: matched == null,
+                                      categoryName: cat,
+                                    ),
+                                  );
+                            }
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterBanner({
+    required BuildContext context,
+    required AppSemanticColors sem,
+    required ProductState productState,
+    required int totalItems,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: sem.info.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: sem.info.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.filter_alt_rounded, size: 16, color: sem.info),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: 'Active Filters: ',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: sem.textSecondary,
+                ),
+                children: [
+                  if (productState.selectedCategory != null)
+                    TextSpan(
+                      text: 'Category: ${productState.selectedCategory} • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  if (productState.selectedSubCategory != null)
+                    TextSpan(
+                      text:
+                          'Sub-Category: ${productState.selectedSubCategory} • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  if (productState.statusFilter != 'ALL')
+                    TextSpan(
+                      text: 'Status: ${productState.statusFilter} • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  if (productState.availabilityFilter.isNotEmpty)
+                    TextSpan(
+                      text:
+                          'Availability: ${productState.availabilityFilter} • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  if (productState.featuredFilter != null)
+                    TextSpan(
+                      text:
+                          '${productState.featuredFilter! ? 'Featured' : 'Non-featured'} • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  if (_searchController.text.isNotEmpty)
+                    TextSpan(
+                      text: 'Query: "${_searchController.text}" • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  TextSpan(
+                    text: '($totalItems products found)',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: sem.info,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          InkWell(
+            onTap: _resetAllFilters,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.close_rounded, size: 14, color: sem.info),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Reset Filters',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: sem.info,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _styledFilterDropdown({
     Key? key,
     required String value,
@@ -1593,6 +1524,7 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
   }
 
   Widget _buildAvailabilityBadge(ProductModel prod) {
+    final sem = AppSemanticColors.of(context);
     final availableStock = prod.variants
         .where((v) => v.isActive)
         .fold<int>(0, (total, v) => total + v.inventoryQuantity);
@@ -1602,33 +1534,45 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
     final Color color;
     final String label;
     if (!isInStock) {
-      color = const Color(0xFFEF4444);
-      label = 'Not in stock';
+      color = sem.danger;
+      label = 'Out of stock';
     } else if (isLowStock) {
-      color = const Color(0xFFF59E0B);
-      label = 'Low stock · ${AppFormatters.formatNumber(availableStock)}';
+      color = sem.warning;
+      label = 'Low · ${AppFormatters.formatNumber(availableStock)}';
     } else {
-      color = const Color(0xFF10B981);
+      color = sem.success;
       label = 'In stock · ${AppFormatters.formatNumber(availableStock)}';
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(5),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: color.withValues(alpha: 0.3),
+          color: color.withValues(alpha: 0.28),
           width: 0.8,
         ),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1811,143 +1755,371 @@ class _ProductCatalogTabState extends State<_ProductCatalogTab>
   }
 }
 
-class _HoverableTabButton extends StatefulWidget {
-  final IconData icon;
-  final String title;
-  final String count;
-  final bool isSelected;
-  final bool isDark;
-  final VoidCallback onTap;
+class _VariantsHoverBadge extends StatefulWidget {
+  final List<ProductVariant> variants;
+  final VoidCallback? onTap;
 
-  const _HoverableTabButton({
-    required this.icon,
-    required this.title,
-    required this.count,
-    required this.isSelected,
-    required this.isDark,
-    required this.onTap,
+  const _VariantsHoverBadge({
+    required this.variants,
+    this.onTap,
   });
 
   @override
-  State<_HoverableTabButton> createState() => _HoverableTabButtonState();
+  State<_VariantsHoverBadge> createState() => _VariantsHoverBadgeState();
 }
 
-class _HoverableTabButtonState extends State<_HoverableTabButton> {
-  bool _isHovered = false;
+class _VariantsHoverBadgeState extends State<_VariantsHoverBadge> {
+  final LayerLink _layerLink = LayerLink();
+  OverlayEntry? _overlayEntry;
+  Timer? _hideTimer;
+  bool _triggerHovered = false;
+  bool _menuHovered = false;
 
   @override
-  Widget build(BuildContext context) {
-    // ── Simple & Clean Dark Grey & Grey Palette ─────────────────────────────
-    final Color textColor;
-    final Color iconColor;
-    final Color bgColor;
-    final Color borderColor;
-    final Color countBgColor;
-    final Color countTextColor;
-    final FontWeight fontWeight;
+  void dispose() {
+    _hideTimer?.cancel();
+    _removeOverlay();
+    super.dispose();
+  }
 
-    if (widget.isSelected) {
-      // Selected State: Solid Active Grey / Dark Slate
-      textColor =
-          widget.isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-      iconColor =
-          widget.isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-      bgColor =
-          widget.isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0);
-      borderColor =
-          widget.isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1);
-      countBgColor = widget.isDark ? const Color(0xFF141A17) : Colors.white;
-      countTextColor =
-          widget.isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-      fontWeight = FontWeight.w700;
-    } else if (_isHovered) {
-      // Hover State: Simple Crisp Light Grey
-      textColor =
-          widget.isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
-      iconColor =
-          widget.isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155);
-      bgColor =
-          widget.isDark ? const Color(0xFF141A17) : const Color(0xFFF1F5F9);
-      borderColor =
-          widget.isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0);
-      countBgColor =
-          widget.isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0);
-      countTextColor =
-          widget.isDark ? const Color(0xFFE2E8F0) : const Color(0xFF475569);
-      fontWeight = FontWeight.w600;
-    } else {
-      // Normal Inactive State: Pure Alpha Zero to prevent transparent-black lerp blip
-      textColor =
-          widget.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-      iconColor =
-          widget.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-      bgColor =
-          widget.isDark ? const Color(0x001E293B) : const Color(0x00F1F5F9);
-      borderColor =
-          widget.isDark ? const Color(0x00334155) : const Color(0x00E2E8F0);
-      countBgColor =
-          widget.isDark ? const Color(0xFF0B0F0D) : const Color(0xFFF1F5F9);
-      countTextColor =
-          widget.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-      fontWeight = FontWeight.w500;
-    }
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(milliseconds: 120), () {
+      if (!_triggerHovered && !_menuHovered) {
+        _removeOverlay();
+      }
+    });
+  }
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: borderColor,
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                widget.icon,
-                size: 15,
-                color: iconColor,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                widget.title,
-                style: TextStyle(
-                  fontWeight: fontWeight,
-                  fontSize: 12.5,
-                  color: textColor,
-                  letterSpacing: -0.1,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: countBgColor,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  widget.count,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: countTextColor,
+  void _showOverlay() {
+    _hideTimer?.cancel();
+    if (_overlayEntry != null || widget.variants.isEmpty) return;
+
+    final overlay = Overlay.of(context);
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final size = renderBox?.size ?? const Size(90, 24);
+    final pos = renderBox?.localToGlobal(Offset.zero) ?? Offset.zero;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final estimatedHeight =
+        (widget.variants.length * 46.0 + 44.0).clamp(90.0, 290.0);
+    final openUpwards = pos.dy + size.height + estimatedHeight + 16 > screenHeight &&
+        pos.dy > estimatedHeight + 16;
+
+    _overlayEntry = OverlayEntry(
+      builder: (overlayCtx) {
+        final sem = AppSemanticColors.of(overlayCtx);
+        final primary = Theme.of(overlayCtx).colorScheme.primary;
+        final isDark = Theme.of(overlayCtx).brightness == Brightness.dark;
+        final activeCount = widget.variants.where((v) => v.isActive).length;
+
+        return Positioned(
+          width: 316,
+          child: CompositedTransformFollower(
+            link: _layerLink,
+            showWhenUnlinked: false,
+            targetAnchor:
+                openUpwards ? Alignment.topLeft : Alignment.bottomLeft,
+            followerAnchor:
+                openUpwards ? Alignment.bottomLeft : Alignment.topLeft,
+            offset: Offset(0, openUpwards ? -6 : 6),
+            child: MouseRegion(
+              onEnter: (_) {
+                _menuHovered = true;
+                _hideTimer?.cancel();
+              },
+              onExit: (_) {
+                _menuHovered = false;
+                _scheduleHide();
+              },
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 290),
+                  decoration: BoxDecoration(
+                    color: sem.surfaceElevated,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: sem.borderSubtle),
+                    boxShadow: [
+                      BoxShadow(
+                        color:
+                            Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: sem.surfaceSubtle,
+                          border: Border(
+                            bottom: BorderSide(color: sem.borderSubtle),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${widget.variants.length} ${widget.variants.length == 1 ? 'Variant' : 'Variants'}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: sem.textPrimary,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '$activeCount active',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          itemCount: widget.variants.length,
+                          separatorBuilder: (_, __) => Divider(
+                            height: 1,
+                            thickness: 0.7,
+                            color: sem.borderSubtle,
+                          ),
+                          itemBuilder: (_, idx) {
+                            final v = widget.variants[idx];
+                            final stockColor = !v.isActive
+                                ? sem.textMuted
+                                : v.inventoryQuantity <= 0
+                                    ? sem.danger
+                                    : v.inventoryQuantity < 10
+                                        ? sem.warning
+                                        : sem.success;
+
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 7),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: stockColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                v.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: v.isActive
+                                                      ? sem.textPrimary
+                                                      : sem.textMuted,
+                                                ),
+                                              ),
+                                            ),
+                                            if (v.isDefault) ...[
+                                              const SizedBox(width: 5),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                        vertical: 1),
+                                                decoration: BoxDecoration(
+                                                  color: sem.surfaceSubtle,
+                                                  borderRadius:
+                                                      BorderRadius.circular(3),
+                                                  border: Border.all(
+                                                      color: sem.borderSubtle),
+                                                ),
+                                                child: Text(
+                                                  'Default',
+                                                  style: GoogleFonts
+                                                      .plusJakartaSans(
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: sem.textMuted,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          !v.isActive
+                                              ? 'Inactive'
+                                              : v.inventoryQuantity <= 0
+                                                  ? 'Out of stock'
+                                                  : '${AppFormatters.formatNumber(v.inventoryQuantity)} in stock',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: stockColor,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures()
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '₹${v.price.toStringAsFixed(0)}',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: sem.textPrimary,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures()
+                                          ],
+                                        ),
+                                      ),
+                                      if (v.mrp > v.price)
+                                        Text(
+                                          '₹${v.mrp.toStringAsFixed(0)}',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10,
+                                            decoration:
+                                                TextDecoration.lineThrough,
+                                            color: sem.textMuted,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures()
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
+          ),
+        );
+      },
+    );
+
+    overlay.insert(_overlayEntry!);
+    if (mounted) setState(() {});
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sem = AppSemanticColors.of(context);
+    final primary = Theme.of(context).colorScheme.primary;
+    final isOpen = _overlayEntry != null;
+    final label = widget.variants.length <= 1
+        ? '${widget.variants.isEmpty ? 0 : 1} variant'
+        : '${widget.variants.length} variants';
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: MouseRegion(
+        cursor: widget.variants.isNotEmpty
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        onEnter: (_) {
+          _triggerHovered = true;
+          _showOverlay();
+        },
+        onExit: (_) {
+          _triggerHovered = false;
+          _scheduleHide();
+        },
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(5),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+            decoration: BoxDecoration(
+              color: isOpen
+                  ? primary.withValues(alpha: 0.1)
+                  : sem.surfaceSubtle,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: isOpen
+                    ? primary.withValues(alpha: 0.45)
+                    : sem.borderSubtle,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isOpen ? primary : sem.textPrimary,
+                  ),
+                ),
+                if (widget.variants.isNotEmpty) ...[
+                  const SizedBox(width: 2),
+                  Icon(
+                    isOpen
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 13,
+                    color: isOpen ? primary : sem.textMuted,
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 }
+
+

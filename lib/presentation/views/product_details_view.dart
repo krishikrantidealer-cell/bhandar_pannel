@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/utils/formatters.dart';
+import '../../data/repositories/bhandar_repository.dart';
 import '../../logic/categories/category_bloc.dart';
 import '../../logic/categories/category_state.dart';
 import '../../logic/products/product_bloc.dart';
@@ -31,12 +32,40 @@ class ProductDetailsView extends StatefulWidget {
 class _ProductDetailsViewState extends State<ProductDetailsView> {
   int _selectedImageIndex = 0;
 
+  ProductModel? _fetchedProduct;
+  bool _fetchingProduct = false;
+
   @override
   void initState() {
     super.initState();
     final productState = context.read<ProductBloc>().state;
     if (productState.products.isEmpty && !productState.isLoading) {
       context.read<ProductBloc>().add(const LoadProducts());
+    }
+    _ensureProductLoaded();
+  }
+
+  Future<void> _ensureProductLoaded() async {
+    if (widget.initialProduct != null) return;
+    final inList = context
+        .read<ProductBloc>()
+        .state
+        .products
+        .any((p) => p.id == widget.productId);
+    if (inList) return;
+    setState(() => _fetchingProduct = true);
+    try {
+      final fetched = await context
+          .read<BhandarRepository>()
+          .getAdminProductById(widget.productId);
+      if (!mounted) return;
+      setState(() {
+        _fetchedProduct = fetched;
+        _fetchingProduct = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _fetchingProduct = false);
     }
   }
 
@@ -148,10 +177,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                 final product = productState.products
                         .where((p) => p.id == widget.productId)
                         .firstOrNull ??
+                    _fetchedProduct ??
                     widget.initialProduct;
 
                 if (product == null) {
-                  if (productState.isLoading) {
+                  if (productState.isLoading || _fetchingProduct) {
                     return Center(
                       child: CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(

@@ -8,13 +8,20 @@ class RoutePaths {
   static const String productDetails = '/products/:id';
   static const String productEdit = '/products/:id/edit';
   static const String categories = '/categories';
+  static const String collections = '/collections';
   static const String banners = '/banners';
-  static const String coupons = '/coupons';
   static const String orders = '/orders';
   static const String customers = '/customers';
   static const String customerDetails = '/customers/:id';
   static const String orderDetails = '/orders/:id';
-  static const String pricingPolicy = '/pricing-policy';
-  static const String supportPolicies = '/support-policies';
-  static const String settings = '/settings';
+
+  static String productsTab(int tabIndex) =>
+      tabIndex <= 0 ? products : '$products?tab=$tabIndex';
+
+  static String ordersStatus(String? status) {
+    final normalized = status?.trim().toUpperCase() ?? '';
+    if (normalized.isEmpty) return orders;
+    return Uri(path: orders, queryParameters: {'status': normalized})
+        .toString();
+  }
 }

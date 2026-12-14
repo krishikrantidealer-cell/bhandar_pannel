@@ -471,6 +471,8 @@ class _BlogEditorState extends State<_BlogEditor> {
     'relatedPostIds'
   ];
 
+  bool _slugManuallyEdited = false;
+
   @override
   void initState() {
     super.initState();
@@ -496,6 +498,7 @@ class _BlogEditorState extends State<_BlogEditor> {
       ])
         key: TextEditingController(text: _initialValue(data, image, key))
     };
+    _slugManuallyEdited = _fields['slug']!.text.trim().isNotEmpty;
     _featured = data['isFeatured'] == true;
     _content = quill.QuillController(
         document: BlogContentCodec.toDocument(data['content'] is Map
@@ -651,14 +654,17 @@ class _BlogEditorState extends State<_BlogEditor> {
                     ? '$label is required'
                     : null
                 : null,
-            onChanged: key == 'title' &&
-                    (_fields['slug']!.text.isEmpty || widget.blog == null)
+            onChanged: key == 'title'
                 ? (value) {
-                    if (_fields['slug']!.text.isEmpty) {
+                    if (!_slugManuallyEdited) {
                       _fields['slug']!.text = _slugify(value);
                     }
                   }
-                : null,
+                : key == 'slug'
+                    ? (value) {
+                        _slugManuallyEdited = value.trim().isNotEmpty;
+                      }
+                    : null,
             decoration: InputDecoration(
                 labelText: label,
                 hintText: hint,

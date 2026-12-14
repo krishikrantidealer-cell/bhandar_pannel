@@ -666,8 +666,8 @@ class _CustomersViewState extends State<_CustomerDirectory> {
                             ),
                           ],
                         ),
-                      )
-                    else if (!_loading && _rows.isEmpty)
+                      ),
+                    if (!_loading && _rows.isEmpty && _error == null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 42),
                         child: Center(
@@ -695,10 +695,10 @@ class _CustomersViewState extends State<_CustomerDirectory> {
                           ),
                         ),
                       )
-                    else if (isCompact)
+                    else if (_rows.isNotEmpty && isCompact)
                       for (final row in _rows)
                         _buildCompactCustomer(context, row, borderColor)
-                    else
+                    else if (_rows.isNotEmpty)
                       _buildCustomersTable(
                         context,
                         isDark: isDark,

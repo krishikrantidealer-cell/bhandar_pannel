@@ -1,9 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter/foundation.dart';
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'core/routing/app_router.dart';
@@ -19,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  usePathUrlStrategy();
   final prefs = await SharedPreferences.getInstance();
 
   final apiClient = ApiClient(baseUrl: AppConfig.defaultApiBaseUrl);
@@ -97,7 +99,7 @@ class BhandarAdminApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
           ],
           supportedLocales: const [Locale('en')],
-          themeAnimationDuration: const Duration(milliseconds: 350),
+          themeAnimationDuration: const Duration(milliseconds: 480),
           themeAnimationCurve: Curves.easeInOutCubic,
         );
       },

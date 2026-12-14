@@ -4,6 +4,7 @@ import '../../data/models/user_model.dart';
 
 enum AuthStatus {
   initial,
+  checking,
   loading,
   authenticated,
   unauthenticated,
@@ -23,6 +24,9 @@ class AuthState extends Equatable {
     this.isSessionRecoverable = false,
     this.socketStatus = AdminSocketStatus.disconnected,
   });
+
+  bool get isInitializing =>
+      status == AuthStatus.initial || status == AuthStatus.checking;
 
   bool get isAuthenticated =>
       status == AuthStatus.authenticated &&

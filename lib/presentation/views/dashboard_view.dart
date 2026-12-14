@@ -207,6 +207,8 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   Widget _header(DashboardState state, bool narrow, String name) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final now =
         DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     final greeting = now.hour < 12
@@ -221,45 +223,39 @@ class _DashboardViewState extends State<DashboardView> {
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('$greeting, ${name.isEmpty ? 'Admin' : name}',
           style: TextStyle(
-              color: Colors.white,
-              fontSize: narrow ? 24 : 28,
+              color: scheme.onSurface,
+              fontSize: narrow ? 20 : 22,
               fontWeight: FontWeight.w800,
-              letterSpacing: -.5)),
-      const SizedBox(height: 6),
-      const Text("Here's what's happening with your store today.",
-          style: TextStyle(color: Color(0xFFE0F0E7), fontSize: 13.5)),
-      const SizedBox(height: 18),
+              letterSpacing: -0.3)),
+      const SizedBox(height: 4),
       Text(
           updatedIst == null
-              ? 'Loading store overview'
-              : 'Last updated: ${DateFormat('h:mm a').format(updatedIst)}',
-          style: const TextStyle(color: Color(0xFFD0EBDD), fontSize: 12)),
+              ? "Here's what's happening with your store today."
+              : "Store overview · Updated ${DateFormat('h:mm a').format(updatedIst)}",
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
     ]);
     final controls = Column(
         crossAxisAlignment:
             narrow ? CrossAxisAlignment.start : CrossAxisAlignment.end,
         children: [
-          Text(DateFormat('EEEE, d MMMM yyyy').format(now),
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
           Wrap(
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                    height: 42,
-                    width: 186,
+                    height: 38,
+                    width: 176,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10)),
+                        color: isDark
+                            ? const Color(0xFF111827)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: scheme.outline)),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.calendar_today_outlined,
-                          size: 15, color: Color(0xFF183D2B)),
+                      Icon(Icons.calendar_today_outlined,
+                          size: 14, color: scheme.onSurfaceVariant),
                       const SizedBox(width: 8),
                       Expanded(
                           child: DropdownButtonHideUnderline(
@@ -267,11 +263,11 @@ class _DashboardViewState extends State<DashboardView> {
                                   isExpanded: true,
                                   key: const ValueKey('dashboard-period'),
                                   value: state.filters['period'] ?? '7d',
-                                  dropdownColor: Colors.white,
-                                  icon: const Icon(Icons.keyboard_arrow_down,
-                                      size: 18, color: Color(0xFF183D2B)),
-                                  style: const TextStyle(
-                                      color: Color(0xFF183D2B),
+                                  dropdownColor: scheme.surface,
+                                  icon: Icon(Icons.keyboard_arrow_down,
+                                      size: 18, color: scheme.onSurfaceVariant),
+                                  style: TextStyle(
+                                      color: scheme.onSurface,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600),
                                   items: const [
@@ -295,55 +291,49 @@ class _DashboardViewState extends State<DashboardView> {
                                   onChanged: _period))),
                     ])),
                 SizedBox(
-                    width: 42,
-                    height: 42,
-                    child: IconButton(
+                    width: 38,
+                    height: 38,
+                    child: IconButton.outlined(
                         tooltip: 'Refresh dashboard',
                         onPressed: state.isLoading
                             ? null
                             : () => _load({}, resetPage: false),
                         style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xFFF5A623),
-                            disabledBackgroundColor:
-                                const Color(0xFFF5A623).withValues(alpha: .55),
-                            foregroundColor: const Color(0xFF183D2B),
+                            side: BorderSide(color: scheme.outline),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10))),
-                        icon: const Icon(Icons.refresh_rounded, size: 20))),
+                                borderRadius: BorderRadius.circular(8))),
+                        icon: const Icon(Icons.refresh_rounded, size: 18))),
                 if (state.filters['period'] == 'custom')
                   SizedBox(
-                      width: 42,
-                      height: 42,
+                      width: 38,
+                      height: 38,
                       child: IconButton.filledTonal(
                           tooltip: 'Change custom dates',
                           onPressed: () => _period('custom'),
                           style: IconButton.styleFrom(
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10))),
-                          icon: const Icon(Icons.edit_calendar, size: 19))),
+                                  borderRadius: BorderRadius.circular(8))),
+                          icon: const Icon(Icons.edit_calendar, size: 18))),
               ]),
           if (state.stats.periodFrom.isNotEmpty)
             Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                    _formatPeriodRange(
-                        state.stats.periodFrom, state.stats.periodTo),
-                    style: const TextStyle(
-                        color: Color(0xFFD0EBDD), fontSize: 12))),
+                    '${DateFormat('EEE, d MMM').format(now)} · ${_formatPeriodRange(state.stats.periodFrom, state.stats.periodTo)}',
+                    style: TextStyle(
+                        color: scheme.onSurfaceVariant, fontSize: 12))),
         ]);
     return Container(
         padding: EdgeInsets.symmetric(
-            horizontal: narrow ? 20 : 26, vertical: narrow ? 18 : 22),
+            horizontal: narrow ? 16 : 20, vertical: narrow ? 14 : 16),
         decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
-                colors: [Color(0xFF103A28), Color(0xFF23864D)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight)),
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: scheme.outline)),
         child: narrow
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [title, const SizedBox(height: 24), controls])
+                children: [title, const SizedBox(height: 16), controls])
             : Row(children: [
                 Expanded(child: title),
                 const SizedBox(width: 20),
@@ -850,12 +840,6 @@ class _DashboardViewState extends State<DashboardView> {
               ),
               const Divider(height: 22),
               Text(
-                'Coupons: ${s.activeCoupons} active · ${s.scheduledCoupons} scheduled · ${s.expiredCoupons} expired',
-                style: const TextStyle(
-                    fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              Text(
                 'Content: ${s.activeBanners} active banners · ${s.publishedBlogs} published / ${s.draftBlogs} draft blogs',
                 style: const TextStyle(fontSize: 12.5),
               ),
@@ -870,16 +854,8 @@ class _DashboardViewState extends State<DashboardView> {
                 runSpacing: 8,
                 children: [
                   TextButton(
-                    onPressed: () => context.go('/coupons'),
-                    child: const Text('Coupons →'),
-                  ),
-                  TextButton(
                     onPressed: () => context.go('/banners'),
                     child: const Text('Banners →'),
-                  ),
-                  TextButton(
-                    onPressed: () => context.go('/support-policies'),
-                    child: const Text('Support & Policies →'),
                   ),
                 ],
               ),

@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'route_paths.dart';
 import '../../logic/dashboard/dashboard_bloc.dart';
-import '../../logic/coupons/coupon_bloc.dart';
 import '../../logic/banners/banner_bloc.dart';
 import '../../logic/orders/order_bloc.dart';
 import '../../logic/collections/collection_bloc.dart';
@@ -24,12 +23,10 @@ import '../../presentation/views/product_details_view.dart';
 import '../../presentation/views/product_edit_view.dart';
 // import '../../presentation/views/categories_view.dart';
 // import '../../presentation/views/banners_view.dart';
-import '../../presentation/views/coupons_view.dart';
 import '../../presentation/views/orders_view.dart';
 import '../../presentation/views/customers_view.dart';
 import '../../presentation/views/order_details_view.dart';
-import '../../presentation/views/pricing_policy_view.dart';
-import '../../presentation/views/support_policy_view.dart';
+import '../../presentation/views/not_found_view.dart';
 // import '../../presentation/views/customization_view.dart';
 
 class GoRouterRefreshStream extends ChangeNotifier {
@@ -53,8 +50,10 @@ class AppRouter {
 
     return GoRouter(
       navigatorKey: rootNavigatorKey,
-      initialLocation: RoutePaths.login,
+      initialLocation: RoutePaths.dashboard,
       refreshListenable: GoRouterRefreshStream(authBloc.stream),
+      errorBuilder: (context, state) =>
+          NotFoundView(path: state.uri.toString()),
       redirect: (context, state) {
         final authState = authBloc.state;
         final isLoggingIn = state.matchedLocation == RoutePaths.login;
@@ -62,18 +61,28 @@ class AppRouter {
             state.matchedLocation == RoutePaths.resetPassword;
         final isPublicAuthRoute = isLoggingIn || isResettingPassword;
 
-        final isAuthenticated = authState.isAuthenticated;
-
-        if (authState.status == AuthStatus.loading) {
-          return isPublicAuthRoute ? null : RoutePaths.login;
+        // Wait for initial session check before redirecting so hard-refresh
+        // preserves the requested URL instead of flashing /login.
+        if (authState.isInitializing) {
+          return null;
         }
 
+        final isAuthenticated = authState.isAuthenticated;
+
         if (!isAuthenticated && !isPublicAuthRoute) {
-          return RoutePaths.login;
+          final target = state.uri.toString();
+          if (target.isEmpty || target == RoutePaths.dashboard) {
+            return RoutePaths.login;
+          }
+          return Uri(
+            path: RoutePaths.login,
+            queryParameters: {'redirect': target},
+          ).toString();
         }
 
         if (isAuthenticated && isPublicAuthRoute) {
-          return RoutePaths.dashboard;
+          return _safeRedirectTarget(state.uri.queryParameters['redirect']) ??
+              RoutePaths.dashboard;
         }
 
         return null;
@@ -101,8 +110,12 @@ class AppRouter {
             return BlocBuilder<AuthBloc, AuthState>(
               bloc: authBloc,
               buildWhen: (previous, current) =>
-                  previous.isAuthenticated != current.isAuthenticated,
+                  previous.isAuthenticated != current.isAuthenticated ||
+                  previous.isInitializing != current.isInitializing,
               builder: (context, auth) {
+                if (auth.isInitializing) {
+                  return const _AuthInitializingGate();
+                }
                 if (!auth.isAuthenticated) return const SizedBox.shrink();
                 return MultiBlocProvider(
                   providers: [
@@ -119,8 +132,6 @@ class AppRouter {
                             )),
                     BlocProvider<BannerBloc>(
                         create: (_) => BannerBloc(repository: repository)),
-                    BlocProvider<CouponBloc>(
-                        create: (_) => CouponBloc(repository: repository)),
                     BlocProvider<DashboardBloc>(
                         create: (_) => DashboardBloc(
                               repository: repository,
@@ -128,7 +139,10 @@ class AppRouter {
                             )),
                   ],
                   child: AppShell(
-                      currentPath: state.matchedLocation, child: child),
+                    currentPath: state.matchedLocation,
+                    currentUri: state.uri,
+                    child: child,
+                  ),
                 );
               },
             );
@@ -144,7 +158,13 @@ class AppRouter {
               path: RoutePaths.products,
               pageBuilder: (context, state) {
                 final tabStr = state.uri.queryParameters['tab'];
-                final tabIndex = int.tryParse(tabStr ?? '') ?? 0;
+                final tabIndex = switch (tabStr) {
+                  'categories' => 1,
+                  'collections' => 2,
+                  'banners' => 3,
+                  'home-sections' => 4,
+                  _ => (int.tryParse(tabStr ?? '') ?? 0).clamp(0, 4),
+                };
                 return NoTransitionPage(
                   child: ProductsView(
                     key: ValueKey('products_tab_$tabIndex'),
@@ -158,7 +178,7 @@ class AppRouter {
               redirect: (context, state) => '${RoutePaths.products}?tab=1',
             ),
             GoRoute(
-              path: '/collections',
+              path: RoutePaths.collections,
               redirect: (context, state) => '${RoutePaths.products}?tab=2',
             ),
             GoRoute(
@@ -167,42 +187,37 @@ class AppRouter {
             ),
             GoRoute(
               path: RoutePaths.blogs,
-              builder: (context, state) => const BlogsView(),
-            ),
-            GoRoute(
-              path: RoutePaths.coupons,
-              builder: (context, state) => const CouponsView(),
+              pageBuilder: (context, state) => const NoTransitionPage(
+                child: BlogsView(),
+              ),
             ),
             GoRoute(
               path: RoutePaths.customers,
-              builder: (context, state) => CustomersView(
-                refreshSignals: authBloc.resourceChangedStream,
+              pageBuilder: (context, state) => NoTransitionPage(
+                child: CustomersView(
+                  refreshSignals: authBloc.resourceChangedStream,
+                ),
               ),
             ),
             GoRoute(
               path: RoutePaths.customerDetails,
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 final id = state.pathParameters['id']!;
-                return CustomerDetailsView(key: ValueKey(id), id: id);
+                return NoTransitionPage(
+                  child: CustomerDetailsView(key: ValueKey(id), id: id),
+                );
               },
             ),
             GoRoute(
               path: RoutePaths.orders,
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: OrdersView(),
-              ),
-            ),
-            GoRoute(
-              path: RoutePaths.pricingPolicy,
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: PricingPolicyView(),
-              ),
-            ),
-            GoRoute(
-              path: RoutePaths.supportPolicies,
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: SupportPolicyView(),
-              ),
+              pageBuilder: (context, state) {
+                final statusParam = state.uri.queryParameters['status'];
+                return NoTransitionPage(
+                  child: OrdersView(
+                    initialStatusFilter: statusParam,
+                  ),
+                );
+              },
             ),
             GoRoute(
               path: RoutePaths.orderDetails,
@@ -256,6 +271,54 @@ class AppRouter {
           ],
         ),
       ],
+    );
+  }
+
+  static String? _safeRedirectTarget(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    if (!raw.startsWith('/') || raw.startsWith('//')) return null;
+    final parsed = Uri.tryParse(raw);
+    if (parsed == null) return null;
+    if (parsed.path == RoutePaths.login ||
+        parsed.path == RoutePaths.resetPassword) {
+      return null;
+    }
+    return raw;
+  }
+}
+
+class _AuthInitializingGate extends StatelessWidget {
+  const _AuthInitializingGate();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 36,
+              height: 36,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                color: scheme.primary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Restoring admin session…',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

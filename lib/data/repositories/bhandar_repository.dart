@@ -5,7 +5,6 @@ import '../../models/collection_model.dart';
 import '../../models/product_model.dart';
 import '../../models/banner_model.dart';
 import '../../models/blog_model.dart';
-import '../../models/coupon_model.dart';
 import '../../models/order_model.dart';
 import '../../models/dashboard_stats.dart';
 
@@ -290,27 +289,6 @@ class BhandarRepository {
 
   Future<
       ({
-        List<CouponModel> coupons,
-        int pages,
-        int total,
-        CouponSummary? summary
-      })> getCoupons({
-    int page = 1,
-    String search = '',
-    String? status,
-  }) =>
-      apiService.getCoupons(page: page, search: search, status: status);
-
-  Future<CouponModel> createCoupon(Map<String, dynamic> data) =>
-      apiService.createCoupon(data);
-  Future<CouponModel> addCoupon(Map<String, dynamic> data) =>
-      apiService.createCoupon(data);
-  Future<CouponModel> updateCoupon(String id, Map<String, dynamic> data) =>
-      apiService.updateCoupon(id, data);
-  Future<void> deleteCoupon(String id) => apiService.deleteCoupon(id);
-
-  Future<
-      ({
         List<OrderModel> orders,
         int total,
         int pages,
@@ -340,12 +318,6 @@ class BhandarRepository {
   Future<OrderModel> performOrderAction(
           String id, String operation, Map<String, dynamic> body) =>
       apiService.performOrderAction(id, operation, body);
-
-  Future<Map<String, dynamic>> getPricingPolicy() =>
-      apiService.getPricingPolicy();
-
-  Future<Map<String, dynamic>> updatePricingPolicy(Map<String, dynamic> body) =>
-      apiService.updatePricingPolicy(body);
 
   Future<Map<String, dynamic>> getOrderCasesAndLedger(String orderId) =>
       apiService.getOrderCasesAndLedger(orderId);
@@ -409,30 +381,6 @@ class BhandarRepository {
       apiService.postOrderSubResource(orderId,
           'shipments/${Uri.encodeComponent(operationId)}/exception', body);
 
-  Future<List<Map<String, dynamic>>> getStorefrontRevisions() =>
-      apiService.getStorefrontRevisions();
-
-  Future<Map<String, dynamic>> getStorefrontRevision(String id) =>
-      apiService.getStorefrontRevision(id);
-
-  Future<Map<String, dynamic>> createStorefrontDraft(
-          Map<String, dynamic> body) =>
-      apiService.createStorefrontDraft(body);
-
-  Future<Map<String, dynamic>> seedSupportPolicyDefaults() =>
-      apiService.seedSupportPolicyDefaults();
-
-  Future<Map<String, dynamic>> updateStorefrontDraft(
-          String id, Map<String, dynamic> body) =>
-      apiService.updateStorefrontDraft(id, body);
-
-  Future<Map<String, dynamic>> publishStorefrontRevision(
-          String id, int version) =>
-      apiService.publishStorefrontRevision(id, version);
-
-  Future<Map<String, dynamic>> unpublishStorefrontRevision(
-          String id, int version) =>
-      apiService.unpublishStorefrontRevision(id, version);
   Future<DashboardStats> getDashboardStats(
           {Map<String, String> filters = const {}}) =>
       apiService.getDashboardStats(filters: filters);

@@ -35,4 +35,8 @@ class FilterOrdersByStatus extends OrderEvent {
   List<Object?> get props => [status];
 }
 
+class ClearOrderFilters extends OrderEvent {
+  const ClearOrderFilters();
+}
+
 

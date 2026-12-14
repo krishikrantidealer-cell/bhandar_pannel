@@ -17,8 +17,6 @@ import '../../logic/orders/order_bloc.dart';
 import '../../logic/orders/order_event.dart';
 import '../../logic/banners/banner_bloc.dart';
 import '../../logic/banners/banner_event.dart';
-import '../../logic/coupons/coupon_bloc.dart';
-import '../../logic/coupons/coupon_event.dart';
 
 class CustomizationView extends StatefulWidget {
   const CustomizationView({super.key});
@@ -495,9 +493,6 @@ class _CustomizationViewState extends State<CustomizationView> {
                                 context
                                     .read<BannerBloc>()
                                     .add(const LoadBanners());
-                                context
-                                    .read<CouponBloc>()
-                                    .add(const LoadCoupons());
                                 _syncJsonExport();
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(

@@ -25,6 +25,18 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       return _load(const LoadOrders(), emit,
           criteria: state.copyWith(statusFilter: () => event.status, page: 1));
     });
+    on<ClearOrderFilters>((event, emit) {
+      return _load(
+        const LoadOrders(page: 1, filters: {}),
+        emit,
+        criteria: state.copyWith(
+          searchQuery: '',
+          statusFilter: () => null,
+          filters: const {},
+          page: 1,
+        ),
+      );
+    });
     _refreshSubscription = refreshSignals?.listen((signal) {
       if (isClosed ||
           (signal != 'orders.changed' && signal != 'session.reconnected')) {

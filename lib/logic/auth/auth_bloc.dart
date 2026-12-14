@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/auth/session_token_store.dart';
 import '../../core/network/admin_session_socket.dart';
 import '../../core/network/api_client.dart';
 import '../../data/repositories/bhandar_repository.dart';
@@ -67,6 +68,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _clearSavedSession({required bool clearRememberMe}) async {
     repository.setAuthToken(null);
+    SessionTokenStore.clear(prefTokenKey);
     try {
       final prefs = await _prefs();
       await prefs.remove(prefUserKey);
@@ -82,16 +84,25 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       prefs = await _prefs();
     } catch (_) {
-      repository.setAuthToken(null);
-      emit(const AuthState(
-        status: AuthStatus.unauthenticated,
-        errorMessage:
-            'Could not load the saved admin session. Please sign in again.',
-      ));
+      final sessionToken = SessionTokenStore.read(prefTokenKey);
+      if (sessionToken == null || sessionToken.isEmpty) {
+        repository.setAuthToken(null);
+        emit(const AuthState(
+          status: AuthStatus.unauthenticated,
+          errorMessage:
+              'Could not load the saved admin session. Please sign in again.',
+        ));
+        return;
+      }
+      await _validateRestoredToken(sessionToken, null, emit);
       return;
     }
     final rememberMe = prefs.getBool(prefRememberMeKey) ?? false;
-    final token = rememberMe ? prefs.getString(prefTokenKey) : null;
+    final persistedToken = rememberMe ? prefs.getString(prefTokenKey) : null;
+    final sessionToken = SessionTokenStore.read(prefTokenKey);
+    final token = (persistedToken != null && persistedToken.isNotEmpty)
+        ? persistedToken
+        : sessionToken;
     if (token == null || token.isEmpty) {
       _disconnectSocket();
       await _clearSavedSession(clearRememberMe: false);
@@ -99,7 +110,15 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       return;
     }
 
-    emit(const AuthState(status: AuthStatus.loading));
+    await _validateRestoredToken(token, prefs, emit);
+  }
+
+  Future<void> _validateRestoredToken(
+    String token,
+    SharedPreferences? prefs,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(const AuthState(status: AuthStatus.checking));
     repository.setAuthToken(token);
     try {
       final user = await repository.getAdminSession();
@@ -108,8 +127,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
             'This account cannot access the administrator panel.',
             statusCode: 403);
       }
-      await prefs.remove(prefUserKey);
-      await prefs.remove(prefIdentifierKey);
+      if (prefs != null) {
+        await prefs.remove(prefUserKey);
+        await prefs.remove(prefIdentifierKey);
+      }
       _connectSocket(user.token ?? token);
       emit(AuthState(
         status: AuthStatus.authenticated,
@@ -165,8 +186,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await prefs.remove(prefIdentifierKey);
       if (event.rememberMe) {
         await prefs.setString(prefTokenKey, user.token!);
+        SessionTokenStore.clear(prefTokenKey);
       } else {
         await prefs.remove(prefTokenKey);
+        SessionTokenStore.write(prefTokenKey, user.token!);
       }
       _connectSocket(user.token!);
       emit(AuthState(
@@ -198,6 +221,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _onAuthSessionExpired(
       AuthSessionExpired event, Emitter<AuthState> emit) async {
+    if (state.isInitializing) return;
     _disconnectSocket();
     await _clearSavedSession(clearRememberMe: true);
     emit(const AuthState(

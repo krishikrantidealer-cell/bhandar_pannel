@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/theme/app_semantic_colors.dart';
 import 'shimmer_loading.dart';
 
 class TableColumnDef {
@@ -60,8 +62,15 @@ class TableActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final effectiveColor = color ?? theme.colorScheme.primary;
+    final effectiveColor = color ??
+        switch (type) {
+          TableActionType.view => sem.info,
+          TableActionType.delete => sem.danger,
+          TableActionType.edit || TableActionType.custom =>
+            theme.colorScheme.primary,
+        };
 
     return Tooltip(
       message: tooltip,
@@ -106,6 +115,7 @@ class CustomTable extends StatefulWidget {
   final int loadingRowCount;
   final String emptyMessage;
   final double minWidth;
+  final bool flush;
 
   const CustomTable({
     super.key,
@@ -116,6 +126,7 @@ class CustomTable extends StatefulWidget {
     this.loadingRowCount = 6,
     this.emptyMessage = 'No records found',
     this.minWidth = 700,
+    this.flush = false,
   });
 
   @override
@@ -143,6 +154,7 @@ class _CustomTableState extends State<CustomTable> {
       :minWidth
     ) = widget;
     final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
     if (!isLoading && rows.isEmpty) {
@@ -153,44 +165,33 @@ class _CustomTableState extends State<CustomTable> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
-                color:
-                    isDark ? const Color(0xFF141A17) : const Color(0xFFF1F5F9),
+                color: sem.surfaceSubtle,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF222C27)
-                      : const Color(0xFFE2E8F0),
-                ),
+                border: Border.all(color: sem.borderSubtle),
               ),
               child: Icon(
                 Icons.inventory_2_outlined,
-                size: 26,
-                color:
-                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                size: 24,
+                color: sem.textMuted,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Text(
               emptyMessage,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color:
-                    isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+                color: sem.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
             Text(
-              'Try adjusting your search criteria or clearing active category filters.',
-              style: TextStyle(
-                fontSize: 12,
-                color:
-                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              ),
+              'Try adjusting your search criteria or clearing active filters.',
+              style: TextStyle(fontSize: 12, color: sem.textMuted),
               textAlign: TextAlign.center,
             ),
           ],
@@ -219,39 +220,39 @@ class _CustomTableState extends State<CustomTable> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Header Row
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeInOutCubic,
+                  Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
+                        horizontal: 16, vertical: 11),
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0B0F0D)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(8)),
+                      color: sem.tableHeaderBg,
+                      borderRadius: widget.flush
+                          ? BorderRadius.zero
+                          : const BorderRadius.vertical(
+                              top: Radius.circular(8)),
                       border: Border(
-                        bottom: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF222C27)
-                              : const Color(0xFFE2E8F0),
-                          width: 1,
-                        ),
+                        bottom: BorderSide(color: sem.tableBorder, width: 1),
                       ),
                     ),
                     child: Row(
-                      children: columns.map((col) {
-                        final child = Align(
-                          alignment: col.alignment,
-                          child: Text(
-                            col.label.toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                              color: isDark
-                                  ? const Color(0xFFF1F5F9)
-                                  : const Color(0xFF1E293B),
+                      children: columns.asMap().entries.map((entry) {
+                        final colIdx = entry.key;
+                        final col = entry.value;
+                        final child = Padding(
+                          padding: EdgeInsets.only(
+                            right: colIdx < columns.length - 1 ? 14 : 0,
+                          ),
+                          child: Align(
+                            alignment: col.alignment,
+                            child: Text(
+                              col.label.toUpperCase(),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.55,
+                                color: sem.textMuted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         );
@@ -282,39 +283,23 @@ class _CustomTableState extends State<CustomTable> {
                     ...rows.asMap().entries.map((entry) {
                       final index = entry.key;
                       final cells = entry.value;
-                      final isEven = index % 2 == 0;
-
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeInOutCubic,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isEven
-                              ? Colors.transparent
-                              : (isDark
-                                  ? const Color(0xFF0B0F0D)
-                                      .withValues(alpha: 0.3)
-                                  : const Color(0xFFF8FAFC)),
-                          border: Border(
-                            bottom: BorderSide(
-                              color: isDark
-                                  ? const Color(0xFF222C27)
-                                      .withValues(alpha: 0.6)
-                                  : const Color(0xFFE2E8F0),
-                              width: 0.8,
-                            ),
-                          ),
-                        ),
+                      return _HoverableTableRow(
+                        sem: sem,
+                        isStriped: index.isOdd,
                         child: Row(
                           children: cells.asMap().entries.map((cellEntry) {
                             final colIdx = cellEntry.key;
                             final cellWidget = cellEntry.value;
                             final colDef = columns[colIdx];
 
-                            final alignedChild = Align(
-                              alignment: colDef.alignment,
-                              child: cellWidget,
+                            final alignedChild = Padding(
+                              padding: EdgeInsets.only(
+                                right: colIdx < columns.length - 1 ? 14 : 0,
+                              ),
+                              child: Align(
+                                alignment: colDef.alignment,
+                                child: cellWidget,
+                              ),
                             );
 
                             if (colDef.width != null) {
@@ -333,6 +318,46 @@ class _CustomTableState extends State<CustomTable> {
           ),
         );
       },
+    );
+  }
+}
+
+class _HoverableTableRow extends StatefulWidget {
+  final AppSemanticColors sem;
+  final bool isStriped;
+  final Widget child;
+
+  const _HoverableTableRow({
+    required this.sem,
+    required this.isStriped,
+    required this.child,
+  });
+
+  @override
+  State<_HoverableTableRow> createState() => _HoverableTableRowState();
+}
+
+class _HoverableTableRowState extends State<_HoverableTableRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = widget.isStriped
+        ? widget.sem.surfaceSubtle.withValues(alpha: 0.5)
+        : Colors.transparent;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        decoration: BoxDecoration(
+          color: _hovered ? widget.sem.tableRowHover : baseColor,
+          border: Border(
+            bottom: BorderSide(color: widget.sem.tableBorder, width: 0.8),
+          ),
+        ),
+        child: widget.child,
+      ),
     );
   }
 }

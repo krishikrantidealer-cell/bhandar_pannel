@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -859,7 +861,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                   ),
                 ),
               ),
-              if (trailing != null) trailing,
+              if (trailing != null) Flexible(child: trailing),
             ],
           ),
           const SizedBox(height: 14),
@@ -1897,23 +1899,26 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Divider(height: 1),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    order.status == OrderStatus.cancelled
-                        ? 'Amount due'
-                        : 'Current Order Total',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    'Via ${order.paymentMethod} · Status: ${order.paymentStatus}',
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.status == OrderStatus.cancelled
+                          ? 'Amount due'
+                          : 'Current Order Total',
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      'Via ${order.paymentMethod} · Status: ${order.paymentStatus}',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: isDark
@@ -1932,6 +1937,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                 ),
               ),
             ],
+          ),
           ),
           if (onlinePaid > 0 || dueBalance > 0) ...[
             const SizedBox(height: 14),
@@ -2456,29 +2462,32 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
     bool isDark, {
     Color? color,
   }) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      alignment: WrapAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+            ),
           ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: color ??
-                (isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: color ??
+                  (isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A)),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2778,6 +2787,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
         offlineCase['status'] == 'SUPPORT_CONTACTED';
     String nextStatus = isNewCancellation ? 'CANCEL_APPROVED' : 'RETURN_APPROVED';
     String hubLocation = 'Company Central Hub';
+    final hubLocationCtrl = TextEditingController(text: hubLocation);
     String manifestReference = '';
     String notes = '';
     bool unused = true;
@@ -2846,7 +2856,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                     TextField(
                       decoration: const InputDecoration(
                           labelText: 'Company Hub Location'),
-                      controller: TextEditingController(text: hubLocation),
+                      controller: hubLocationCtrl,
                       onChanged: (value) => hubLocation = value,
                     ),
                     TextField(
@@ -2912,6 +2922,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
         ),
       ),
     );
+    hubLocationCtrl.dispose();
     if (confirmed != true || !mounted) return;
     final repo = context.read<OrderBloc>().repository;
     await _runOfflineMutation(
@@ -3323,10 +3334,10 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: isDark ? const Color(0xFF141A17) : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
         ),
       ),
       child: Column(
@@ -3458,24 +3469,31 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                         : const Color(0xFFE2E8F0),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _buildPill(
                           '${c['caseType']} · ${c['status']}',
                           primaryColor,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${c['caseId']} · ${c['reasonCode']} · ${c['supportChannel'] ?? ''}',
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w700),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        Text(
+                          '${c['caseId']} · ${c['reasonCode']} · ${c['supportChannel'] ?? ''}',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w700),
                         ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 4,
+                      children: [
                         TextButton(
                           onPressed: _saving
                               ? null
@@ -3525,22 +3543,30 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                         : const Color(0xFFE2E8F0),
                   ),
                 ),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
-                    _buildPill(
-                      (entry['status'] ?? '').toString(),
-                      entry['status'] == 'BANK_TRANSFER_COMPLETED'
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFF8B5CF6),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${entry['refundLedgerId']} · Net ${AppFormatters.formatCurrency((((entry['netRefundPaise'] as num?) ?? 0) / 100))}'
-                        '${entry['bankTransferReference'] != null ? ' · UTR: ${entry['bankTransferReference']}' : ''}',
-                        style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _buildPill(
+                          (entry['status'] ?? '').toString(),
+                          entry['status'] == 'BANK_TRANSFER_COMPLETED'
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF8B5CF6),
+                        ),
+                        Text(
+                          '${entry['refundLedgerId']} · Net ${AppFormatters.formatCurrency((((entry['netRefundPaise'] as num?) ?? 0) / 100))}'
+                          '${entry['bankTransferReference'] != null ? ' · UTR: ${entry['bankTransferReference']}' : ''}',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ],
                     ),
                     if (entry['status'] != 'BANK_TRANSFER_COMPLETED')
                       TextButton(
@@ -3558,10 +3584,15 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
   }
 
   String _generateClientUuidV4() {
-    final now = DateTime.now().microsecondsSinceEpoch;
-    final hex = now.toRadixString(16).padLeft(12, '0');
-    final tail = hex.substring(hex.length - 12);
-    return '00000000-0000-4000-8000-$tail';
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String h(int start, int end) => bytes
+        .sublist(start, end)
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${h(0, 4)}-${h(4, 6)}-${h(6, 8)}-${h(8, 10)}-${h(10, 16)}';
   }
 
   Future<void> _openBookShipmentDialog(OrderModel order) async {
@@ -3790,10 +3821,10 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: isDark ? const Color(0xFF141A17) : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
         ),
       ),
       child: Column(

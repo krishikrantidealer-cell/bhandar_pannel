@@ -123,8 +123,9 @@ class _DashboardTrendChartState extends State<DashboardTrendChart> {
                     color: theme.dividerColor.withValues(alpha: .15),
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
                     _SegmentButton(
                       label: 'Net online revenue',
@@ -132,7 +133,6 @@ class _DashboardTrendChartState extends State<DashboardTrendChart> {
                       color: const Color(0xFF22C55E),
                       onTap: () => setState(() => _orders = false),
                     ),
-                    const SizedBox(width: 4),
                     _SegmentButton(
                       label: 'Order volume',
                       selected: _orders,
@@ -1262,22 +1262,23 @@ class _MiniStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$label: ',
-          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            color: color,
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label: ',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
-        ),
-      ],
+          TextSpan(
+            text: value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

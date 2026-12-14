@@ -2,74 +2,87 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/network/admin_session_socket.dart';
 import '../../core/routing/route_paths.dart';
-import '../../logic/theme/theme_bloc.dart';
-import '../../logic/theme/theme_state.dart';
+import '../../core/theme/app_semantic_colors.dart';
 import '../../logic/auth/auth_bloc.dart';
 import '../../logic/auth/auth_event.dart';
 import '../../logic/auth/auth_state.dart';
-import '../../presentation/views/admin_auth_dialogs.dart';
+import '../../logic/theme/theme_bloc.dart';
+import '../../logic/theme/theme_event.dart';
+import 'route_breadcrumbs.dart';
 
-class TopBar extends StatelessWidget {
+class TopBar extends StatefulWidget {
   final String currentPath;
+  final Uri? currentUri;
   final VoidCallback? onMobileMenuToggle;
+  final void Function(Offset origin, bool targetIsDark)? onThemeToggle;
 
   const TopBar({
     super.key,
     required this.currentPath,
+    this.currentUri,
     this.onMobileMenuToggle,
+    this.onThemeToggle,
   });
 
-  void _confirmLogout(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Confirm Logout'),
-        content: const Text(
-            'Are you sure you want to sign out of the Bhandar Admin Panel?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444)),
-            onPressed: () {
-              final authBloc = context.read<AuthBloc>();
-              Navigator.of(ctx).pop();
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                authBloc.add(const LogoutRequested());
-              });
-            },
-            child: const Text('Sign Out'),
-          ),
-        ],
-      ),
-    );
+  @override
+  State<TopBar> createState() => _TopBarState();
+}
+
+class _TopBarState extends State<TopBar> {
+  final GlobalKey _themeButtonKey = GlobalKey();
+
+  void _handleThemeToggle(bool isDark) {
+    final targetIsDark = !isDark;
+    final renderBox =
+        _themeButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox != null) {
+      final size = renderBox.size;
+      final globalPos = renderBox.localToGlobal(
+        Offset(size.width / 2, size.height / 2),
+      );
+      widget.onThemeToggle?.call(globalPos, targetIsDark);
+    } else {
+      widget.onThemeToggle?.call(const Offset(1200, 32), targetIsDark);
+    }
+    context.read<ThemeBloc>().add(
+          ChangeThemeMode(targetIsDark ? ThemeMode.dark : ThemeMode.light),
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final currentPath = widget.currentPath;
+    final effectiveUri = widget.currentUri ?? Uri.parse(currentPath);
+    final onMobileMenuToggle = widget.onMobileMenuToggle;
 
     String sectionTitle = 'Krishi Bhandar Admin';
     if (currentPath == RoutePaths.dashboard) {
       sectionTitle = 'Dashboard';
-    } else if (currentPath.startsWith(RoutePaths.orders)) {
-      sectionTitle = 'Orders';
-    } else if (currentPath == RoutePaths.settings) {
-      sectionTitle = 'Settings';
-    } else if (currentPath == RoutePaths.categories) {
-      sectionTitle = 'Categories';
-    } else if (currentPath == RoutePaths.banners) {
-      sectionTitle = 'Banners';
-    } else if (currentPath == RoutePaths.coupons) {
-      sectionTitle = 'Coupons & Promotions';
+    } else if (currentPath == RoutePaths.orders) {
+      final status = effectiveUri.queryParameters['status'];
+      sectionTitle = (status != null && status.isNotEmpty)
+          ? 'Orders · ${status[0].toUpperCase()}${status.substring(1).toLowerCase()}'
+          : 'Orders';
+    } else if (currentPath.startsWith('${RoutePaths.orders}/')) {
+      sectionTitle = 'Order Details';
+    } else if (currentPath == RoutePaths.blogs) {
+      sectionTitle = 'Blogs';
     } else if (currentPath.startsWith(RoutePaths.customers)) {
-      sectionTitle = 'Customers';
+      sectionTitle = currentPath == RoutePaths.customers
+          ? 'Customers'
+          : 'Customer Profile';
     } else if (currentPath == RoutePaths.products) {
-      sectionTitle = 'Products';
+      final tab = effectiveUri.queryParameters['tab'];
+      sectionTitle = switch (tab) {
+        '1' || 'categories' => 'Categories',
+        '2' || 'collections' => 'Collections',
+        '3' || 'banners' => 'Banners',
+        '4' || 'home-sections' => 'Homepage Sections',
+        _ => 'Products',
+      };
     } else if (currentPath == RoutePaths.productNew) {
       sectionTitle = 'Create New Product';
     } else if (currentPath.endsWith('/edit')) {
@@ -78,321 +91,137 @@ class TopBar extends StatelessWidget {
       sectionTitle = 'Product Details & Variants';
     }
 
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, themeState) {
-        return BlocBuilder<AuthBloc, AuthState>(
-          builder: (context, authState) {
-            final user = authState.currentUser;
-            final displayName = user?.name ?? 'Admin';
-            final userRole = user?.userType.name.toUpperCase() ?? 'ADMIN';
+    return BlocBuilder<AuthBloc, AuthState>(
+      builder: (context, authState) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 600;
+            final socketStatus = authState.socketStatus;
+            final isReconnecting =
+                socketStatus == AdminSocketStatus.reconnecting;
+            final isConnected = socketStatus == AdminSocketStatus.connected;
 
-            return LayoutBuilder(builder: (context, constraints) {
-              final compact = constraints.maxWidth < 600;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeInOutCubic,
-                height: 64,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0B0F0D)
-                      : theme.colorScheme.surface,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: isDark
-                          ? const Color(0xFF222C27)
-                          : theme.colorScheme.outlineVariant,
-                      width: 1,
+            return Container(
+              height: 64,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: sem.headerBg,
+                border: Border(
+                  bottom: BorderSide(color: sem.headerBorder, width: 1),
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (onMobileMenuToggle != null)
+                    IconButton(
+                      icon: const Icon(Icons.menu_rounded),
+                      onPressed: onMobileMenuToggle,
+                      tooltip: 'Toggle Navigation',
+                    ),
+
+                  // Section Title & Breadcrumbs
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sectionTitle,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: sem.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (!compact) RouteBreadcrumbs(currentUri: effectiveUri),
+                      ],
                     ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    // Mobile Menu Button
-                    if (onMobileMenuToggle != null)
-                      IconButton(
-                        icon: const Icon(Icons.menu_rounded),
-                        onPressed: onMobileMenuToggle,
-                        tooltip: 'Toggle Navigation',
-                      ),
 
-                    // Section Title
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sectionTitle,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                              color: isDark
-                                  ? const Color(0xFFF8FAFC)
-                                  : const Color(0xFF0F172A),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (!compact)
-                            Text(
-                              'Krishi Bhandar Admin',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
-                                fontWeight: FontWeight.w500,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-
-                    // Admin Profile Menu Button
-                    if (authState.socketStatus ==
-                            AdminSocketStatus.reconnecting &&
-                        compact)
-                      IconButton(
-                        icon: const Icon(Icons.sync_problem_rounded),
+                  // Live Cloud Connection Pill (seller_hub style)
+                  if (isReconnecting && compact)
+                    IconButton(
+                      icon: Icon(Icons.sync_problem_rounded, color: sem.warning),
+                      tooltip: 'Session sync reconnecting. Tap to retry now.',
+                      onPressed: () => context
+                          .read<AuthBloc>()
+                          .add(const AuthSocketRetryRequested()),
+                    )
+                  else if (isReconnecting)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        avatar: Icon(Icons.sync_problem_rounded,
+                            size: 15, color: sem.warning),
+                        label: const Text(
+                          'Reconnecting…',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
                         tooltip: 'Session sync reconnecting. Tap to retry now.',
                         onPressed: () => context
                             .read<AuthBloc>()
                             .add(const AuthSocketRetryRequested()),
-                      )
-                    else if (authState.socketStatus ==
-                        AdminSocketStatus.reconnecting)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: ActionChip(
-                          avatar: const Icon(Icons.sync_problem_rounded,
-                              size: 16, color: Color(0xFFD97706)),
-                          label: const Text(
-                            'Reconnecting…',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                          tooltip:
-                              'Session sync reconnecting. Tap to retry now.',
-                          onPressed: () => context
-                              .read<AuthBloc>()
-                              .add(const AuthSocketRetryRequested()),
+                      ),
+                    )
+                  else if (isConnected && !compact)
+                    Container(
+                      margin: const EdgeInsets.only(right: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: sem.successContainer.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: sem.success.withValues(alpha: 0.25),
                         ),
                       ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Admin Account Options',
-                      offset: const Offset(0, 44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        side: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF141A17)
-                              : const Color(0xFFE2E8F0),
-                          width: 1,
-                        ),
-                      ),
-                      color: isDark ? const Color(0xFF0B0F0D) : Colors.white,
-                      onSelected: (val) {
-                        if (val == 'logout') {
-                          _confirmLogout(context);
-                        } else if (val == 'change-password') {
-                          showChangeAdminPasswordDialog(context);
-                        }
-                      },
-                      itemBuilder: (ctx) => [
-                        PopupMenuItem(
-                          enabled: false,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                displayName,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark
-                                      ? const Color(0xFFF8FAFC)
-                                      : const Color(0xFF0F172A),
-                                ),
-                              ),
-                              Text(
-                                user?.email ?? '',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
-                                ),
-                              ),
-                              if ((user?.phone ?? '').trim().isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  user!.phone.trim(),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? const Color(0xFFCBD5E1)
-                                        : const Color(0xFF475569),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: themeState.currentPalette.primary
-                                      .withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  userRole,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: themeState.currentPalette.primary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        const PopupMenuItem(
-                          value: 'change-password',
-                          child: Row(
-                            children: [
-                              Icon(Icons.lock_reset_rounded, size: 18),
-                              SizedBox(width: 8),
-                              Text('Change password'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'logout',
-                          child: Row(
-                            children: [
-                              Icon(Icons.logout_rounded,
-                                  size: 18, color: Color(0xFFEF4444)),
-                              SizedBox(width: 8),
-                              Text('Sign Out',
-                                  style: TextStyle(
-                                      color: Color(0xFFEF4444),
-                                      fontWeight: FontWeight.w600)),
-                            ],
-                          ),
-                        ),
-                      ],
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF141A17).withValues(alpha: 0.6)
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: isDark
-                                ? const Color(0xFF222C27).withValues(alpha: 0.6)
-                                : const Color(0xFFE2E8F0),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: themeState.currentPalette.primary
-                                    .withValues(alpha: 0.15),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  displayName.isNotEmpty
-                                      ? displayName[0].toUpperCase()
-                                      : 'A',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: themeState.currentPalette.primary,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: sem.success,
+                              shape: BoxShape.circle,
                             ),
-                            if (!compact) ...[
-                              const SizedBox(width: 8),
-                              Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    displayName,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      height: 1.1,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDark
-                                          ? const Color(0xFFF1F5F9)
-                                          : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                  if ((user?.phone ?? '').trim().isNotEmpty)
-                                    Text(
-                                      user!.phone.trim(),
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        height: 1.1,
-                                        fontWeight: FontWeight.w600,
-                                        color: isDark
-                                            ? const Color(0xFF94A3B8)
-                                            : const Color(0xFF64748B),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  color: themeState.currentPalette.primary
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  userRole,
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: themeState.currentPalette.primary,
-                                    letterSpacing: 0.3,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 16,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
-                              ),
-                            ],
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Bhandar Cloud Connected',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: sem.success,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              );
-            });
+
+                  // Theme Toggle (seller_hub style)
+                  IconButton(
+                    key: _themeButtonKey,
+                    icon: Icon(
+                      isDark
+                          ? Icons.light_mode_rounded
+                          : Icons.dark_mode_rounded,
+                      size: 20,
+                      color:
+                          isDark ? const Color(0xFFFBBF24) : sem.textSecondary,
+                    ),
+                    tooltip: isDark
+                        ? 'Switch to Light Theme'
+                        : 'Switch to Dark Theme',
+                    onPressed: () => _handleThemeToggle(isDark),
+                  ),
+                ],
+              ),
+            );
           },
         );
       },

@@ -14,12 +14,15 @@ import '../../logic/theme/theme_bloc.dart';
 import '../../logic/theme/theme_state.dart';
 import '../../models/order_model.dart';
 import '../widgets/custom_table.dart';
+import '../widgets/shimmer_loading.dart';
 import '../widgets/dashboard/dashboard_charts.dart';
 import '../widgets/dashboard/dashboard_components.dart';
 import '../widgets/image_preview.dart';
 
 class OrdersView extends StatefulWidget {
-  const OrdersView({super.key});
+  final String? initialStatusFilter;
+
+  const OrdersView({super.key, this.initialStatusFilter});
 
   @override
   State<OrdersView> createState() => _OrdersViewState();
@@ -44,6 +47,46 @@ class _OrdersViewState extends State<OrdersView> {
   Timer? _searchDebounce;
   final TextEditingController _searchController = TextEditingController();
   bool _isExporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncStatusFilterFromRoute();
+  }
+
+  @override
+  void didUpdateWidget(covariant OrdersView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialStatusFilter != widget.initialStatusFilter) {
+      _syncStatusFilterFromRoute();
+    }
+  }
+
+  void _syncStatusFilterFromRoute() {
+    final raw = widget.initialStatusFilter?.trim().toUpperCase() ?? '';
+    final OrderStatus? parsed = switch (raw) {
+      '' => null,
+      'PENDING' || 'NOT_CONFIRMED' || 'NOTCONFIRMED' =>
+        OrderStatus.notConfirmed,
+      'CONFIRMED' => OrderStatus.confirmed,
+      'SHIPPED' => OrderStatus.shipped,
+      'DELIVERED' => OrderStatus.delivered,
+      'CANCELLED' => OrderStatus.cancelled,
+      'HOLD' => OrderStatus.hold,
+      'REFUNDED' => OrderStatus.refunded,
+      'FAILED' => OrderStatus.failed,
+      _ => OrderStatus.values
+          .where((e) => e.name.toUpperCase() == raw)
+          .firstOrNull,
+    };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final bloc = context.read<OrderBloc>();
+      if (bloc.state.statusFilter != parsed) {
+        bloc.add(FilterOrdersByStatus(parsed));
+      }
+    });
+  }
 
   DateTime _nowIst() =>
       DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
@@ -152,9 +195,10 @@ class _OrdersViewState extends State<OrdersView> {
   void _clearAllFilters() {
     _searchDebounce?.cancel();
     _searchController.clear();
-    context.read<OrderBloc>().add(const SearchOrders(''));
-    context.read<OrderBloc>().add(const FilterOrdersByStatus(null));
-    context.read<OrderBloc>().add(const LoadOrders(page: 1, filters: {}));
+    context.read<OrderBloc>().add(const ClearOrderFilters());
+    if ((widget.initialStatusFilter ?? '').isNotEmpty) {
+      context.go('/orders');
+    }
   }
 
   Future<void> _exportOrdersToCsv(OrderState state) async {
@@ -312,8 +356,22 @@ class _OrdersViewState extends State<OrdersView> {
     List<OrderModel> orders,
     OrderState state,
   ) {
-    if (state.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+    if (state.isLoading && orders.isEmpty) {
+      return Shimmer(
+        child: Column(
+          children: List.generate(
+            4,
+            (_) => const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: SkeletonBox(
+                width: double.infinity,
+                height: 112,
+                borderRadius: 12,
+              ),
+            ),
+          ),
+        ),
+      );
     }
     if (orders.isEmpty) {
       return const Padding(
@@ -828,6 +886,7 @@ class _OrdersViewState extends State<OrdersView> {
                                       : const Color(0xFF0F172A),
                                 ),
                                 onChanged: (val) {
+                                  setState(() {});
                                   _searchDebounce?.cancel();
                                   _searchDebounce = Timer(
                                       const Duration(milliseconds: 300), () {
@@ -1229,7 +1288,7 @@ class _OrdersViewState extends State<OrdersView> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    order.paymentMethod,
+                                    _paymentMethodLabel(order.paymentMethod),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w700,
@@ -1239,11 +1298,15 @@ class _OrdersViewState extends State<OrdersView> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    order.paymentStatus,
-                                    style: const TextStyle(
+                                    _paymentStatusLabel(order.paymentStatus),
+                                    style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF10B981),
+                                      color: switch (order.paymentStatus.trim().toLowerCase()) {
+                                        'captured' || 'paid' => const Color(0xFF10B981),
+                                        'failed' || 'cancelled' || 'refunded' => const Color(0xFFEF4444),
+                                        _ => const Color(0xFFF59E0B),
+                                      },
                                     ),
                                   ),
                                 ],
@@ -1281,6 +1344,7 @@ class _OrdersViewState extends State<OrdersView> {
 
                         // ── Pagination Footer ─────────────────────────────────
                         Container(
+                          width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
                             color: isDark ? const Color(0xFF0B0F0D).withValues(alpha: 0.4) : const Color(0xFFF8FAFC),

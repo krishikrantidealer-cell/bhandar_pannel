@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_semantic_colors.dart';
+import '../../core/utils/formatters.dart';
 import 'package:file_selector/file_selector.dart';
 import '../../logic/categories/category_bloc.dart';
 import '../../logic/categories/category_event.dart';
@@ -9,8 +12,6 @@ import '../../logic/products/product_bloc.dart';
 import '../../logic/products/product_event.dart';
 import '../../logic/products/product_state.dart';
 import '../../models/product_model.dart';
-import '../../logic/theme/theme_bloc.dart';
-import '../../logic/theme/theme_state.dart';
 import '../../models/category_model.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/image_upload_helper.dart';
@@ -24,9 +25,8 @@ class _CategorySummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final sem = AppSemanticColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final subcategories = categories.fold<int>(
         0, (sum, category) => sum + category.subCategories.length);
     final products = categories.fold<int>(
@@ -45,26 +45,26 @@ class _CategorySummary extends StatelessWidget {
       (
         Icons.category_outlined,
         'Total Categories',
-        '${categories.length}',
-        const Color(0xFF16834B),
+        AppFormatters.formatNumber(categories.length),
+        sem.success,
       ),
       (
         Icons.account_tree_outlined,
-        'Total Sub-categories',
-        '$subcategories',
-        const Color(0xFF3567C8),
+        'Sub-categories',
+        AppFormatters.formatNumber(subcategories),
+        sem.info,
       ),
       (
         Icons.inventory_2_outlined,
         'Categorized Products',
-        '$products',
-        const Color(0xFF7552BD),
+        AppFormatters.formatNumber(products),
+        const Color(0xFF7C3AED),
       ),
       (
         Icons.emoji_events_outlined,
         'Top Category',
         top?.name ?? '—',
-        const Color(0xFFB65F13),
+        sem.warning,
       ),
     ];
 
@@ -85,7 +85,6 @@ class _CategorySummary extends StatelessWidget {
             children: List.generate(columns, (j) {
               if (j >= slice.length) return const Expanded(child: SizedBox());
               final (icon, label, value, color) = slice[j];
-              final fg = isDark ? Color.lerp(color, Colors.white, .32)! : color;
               return Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(left: j == 0 ? 0 : gap),
@@ -93,35 +92,21 @@ class _CategorySummary extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color.alphaBlend(
-                            color.withValues(alpha: isDark ? .10 : .05),
-                            scheme.surface,
-                          ),
-                          scheme.surface,
-                        ],
-                      ),
-                      border: Border.all(
-                        color: color.withValues(alpha: isDark ? .24 : .18),
-                      ),
+                      color: sem.surfaceElevated,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: sem.borderSubtle),
                     ),
                     child: Row(
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
+                          width: 34,
+                          height: 34,
                           decoration: BoxDecoration(
-                            color: color.withValues(alpha: isDark ? .18 : .11),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: color.withValues(alpha: .25),
-                            ),
+                            color:
+                                color.withValues(alpha: isDark ? 0.16 : 0.1),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Icon(icon, color: fg, size: 18),
+                          child: Icon(icon, color: color, size: 17),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -133,10 +118,10 @@ class _CategorySummary extends StatelessWidget {
                                 label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
-                                  color: scheme.onSurfaceVariant,
+                                  color: sem.textMuted,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -144,10 +129,13 @@ class _CategorySummary extends StatelessWidget {
                                 value,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: GoogleFonts.plusJakartaSans(
                                   fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w700,
+                                  color: sem.textPrimary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                 ),
                               ),
                             ],
@@ -1012,254 +1000,254 @@ class _CategoriesViewState extends State<CategoriesView>
     super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final sem = AppSemanticColors.of(context);
+    final primary = scheme.primary;
     final isDark = theme.brightness == Brightness.dark;
 
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, themeState) {
-        return BlocBuilder<CategoryBloc, CategoryState>(
-          builder: (context, categoryState) {
-            return BlocBuilder<ProductBloc, ProductState>(
-              builder: (context, productState) {
-                final categories = categoryState.categories;
-                final query = _searchController.text.trim().toLowerCase();
-                final filtered = categories.where((c) {
-                  final matchesQuery = query.isEmpty ||
-                      c.name.toLowerCase().contains(query) ||
-                      c.slug.toLowerCase().contains(query) ||
-                      c.subCategories
-                          .any((s) => s.name.toLowerCase().contains(query));
-                  final matchesStatus = _statusFilter.isEmpty ||
-                      (_statusFilter == 'active' && c.isActive) ||
-                      (_statusFilter == 'inactive' && !c.isActive);
-                  return matchesQuery && matchesStatus;
-                }).toList();
+    return BlocBuilder<CategoryBloc, CategoryState>(
+      builder: (context, categoryState) {
+        return BlocBuilder<ProductBloc, ProductState>(
+          builder: (context, productState) {
+            final categories = categoryState.categories;
+            final query = _searchController.text.trim().toLowerCase();
+            final filtered = categories.where((c) {
+              final matchesQuery = query.isEmpty ||
+                  c.name.toLowerCase().contains(query) ||
+                  c.slug.toLowerCase().contains(query) ||
+                  c.subCategories
+                      .any((s) => s.name.toLowerCase().contains(query));
+              final matchesStatus = _statusFilter.isEmpty ||
+                  (_statusFilter == 'active' && c.isActive) ||
+                  (_statusFilter == 'inactive' && !c.isActive);
+              return matchesQuery && matchesStatus;
+            }).toList();
 
-                final selectedCat = _selectedCategoryId == null
-                    ? null
-                    : categories
-                        .where((c) => c.id == _selectedCategoryId)
-                        .cast<CategoryModel?>()
-                        .firstWhere((_) => true, orElse: () => null);
+            final selectedCat = _selectedCategoryId == null
+                ? null
+                : categories
+                    .where((c) => c.id == _selectedCategoryId)
+                    .cast<CategoryModel?>()
+                    .firstWhere((_) => true, orElse: () => null);
 
-                return LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final isMobile = width < 700;
-                    final showSplitPanel = width >= 960 && selectedCat != null;
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final isMobile = width < 700;
+                final showSplitPanel = width >= 960 && selectedCat != null;
 
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.all(
-                          widget.isEmbedded ? (isMobile ? 12 : 16) : 20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildHeader(
-                            context: context,
-                            isMobile: isMobile,
-                            isDark: isDark,
-                            primary: themeState.currentPalette.primary,
-                            totalCategories: categories.length,
+                return SingleChildScrollView(
+                  padding: EdgeInsets.all(isMobile ? 12 : 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHeader(
+                        context: context,
+                        sem: sem,
+                        isMobile: isMobile,
+                        isDark: isDark,
+                        primary: primary,
+                        totalCategories: categories.length,
+                        isLoading: categoryState.isLoading,
+                      ),
+                      const SizedBox(height: 14),
+                      if (categoryState.status == CategoryStatus.failure)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: sem.danger.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: sem.danger.withValues(alpha: 0.35)),
                           ),
-                          const SizedBox(height: 14),
-                          if (categoryState.status == CategoryStatus.failure)
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEF4444)
-                                    .withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                    color: const Color(0xFFEF4444)
-                                        .withValues(alpha: 0.35)),
+                          child: Row(children: [
+                            Expanded(
+                              child: Text(
+                                categoryState.errorMessage ??
+                                    'Could not load categories.',
+                                style: GoogleFonts.plusJakartaSans(
+                                    color: sem.danger),
                               ),
-                              child: Row(children: [
-                                Expanded(
-                                    child: Text(
-                                        categoryState.errorMessage ??
-                                            'Could not load categories.',
-                                        style: const TextStyle(
-                                            color: Color(0xFFEF4444)))),
-                                TextButton(
-                                    onPressed: () => context
-                                        .read<CategoryBloc>()
-                                        .add(const LoadCategories()),
-                                    child: const Text('Retry')),
-                              ]),
                             ),
-                          if (categories.isNotEmpty ||
-                              categoryState.status ==
-                                  CategoryStatus.success) ...[
-                            _CategorySummary(categories: categories),
-                            const SizedBox(height: 14),
-                          ],
-                          _buildFilterToolbar(
-                            context: context,
-                            isMobile: isMobile,
-                            isDark: isDark,
-                            scheme: scheme,
-                            filteredCount: filtered.length,
-                            totalCount: categories.length,
-                          ),
-                          const SizedBox(height: 14),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: showSplitPanel ? 3 : 1,
-                                child: LayoutBuilder(
-                                    builder: (context, gridConstraints) {
-                                  const gap = 12.0;
-                                  final columns =
-                                      ((gridConstraints.maxWidth + gap) / 300)
-                                          .floor()
-                                          .clamp(1, showSplitPanel ? 2 : 4);
-                                  final cardWidth = (gridConstraints.maxWidth -
-                                          gap * (columns - 1)) /
-                                      columns;
-                                  if (!categoryState.isLoading &&
-                                      filtered.isEmpty) {
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 42, horizontal: 16),
-                                      decoration: BoxDecoration(
-                                        color: scheme.surface,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: theme.dividerColor
-                                              .withValues(alpha: .16),
+                            TextButton(
+                              onPressed: () => context
+                                  .read<CategoryBloc>()
+                                  .add(const LoadCategories()),
+                              child: const Text('Retry'),
+                            ),
+                          ]),
+                        ),
+                      if (categories.isNotEmpty ||
+                          categoryState.status == CategoryStatus.success) ...[
+                        _CategorySummary(categories: categories),
+                        const SizedBox(height: 14),
+                      ],
+                      _buildFilterToolbar(
+                        context: context,
+                        sem: sem,
+                        isMobile: isMobile,
+                        isDark: isDark,
+                        scheme: scheme,
+                        filteredCount: filtered.length,
+                        totalCount: categories.length,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: showSplitPanel ? 3 : 1,
+                            child: LayoutBuilder(
+                              builder: (context, gridConstraints) {
+                                const gap = 12.0;
+                                final columns =
+                                    ((gridConstraints.maxWidth + gap) / 340)
+                                        .floor()
+                                        .clamp(1, showSplitPanel ? 2 : 3);
+                                final cardWidth = (gridConstraints.maxWidth -
+                                        gap * (columns - 1)) /
+                                    columns;
+                                if (!categoryState.isLoading &&
+                                    filtered.isEmpty) {
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 42, horizontal: 16),
+                                    decoration: BoxDecoration(
+                                      color: sem.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border:
+                                          Border.all(color: sem.borderSubtle),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        categoryState.status ==
+                                                CategoryStatus.failure
+                                            ? 'Category directory unavailable.'
+                                            : categories.isEmpty
+                                                ? 'No categories yet.'
+                                                : 'No categories match your filters.',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          color: sem.textMuted,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
-                                      child: Center(
-                                        child: Text(
-                                          categoryState.status ==
-                                                  CategoryStatus.failure
-                                              ? 'Category directory unavailable.'
-                                              : categories.isEmpty
-                                                  ? 'No categories yet.'
-                                                  : 'No categories match your filters.',
-                                          style: TextStyle(
-                                              color: scheme.onSurfaceVariant),
+                                    ),
+                                  );
+                                }
+                                if (categoryState.isLoading) {
+                                  return Wrap(
+                                    spacing: gap,
+                                    runSpacing: gap,
+                                    children: [
+                                      for (var i = 0; i < columns * 2; i++)
+                                        SizedBox(
+                                          width: cardWidth,
+                                          child: const CategoryCardSkeleton(
+                                            borderRadius: 12,
+                                          ),
                                         ),
-                                      ),
-                                    );
+                                    ],
+                                  );
+                                }
+                                final rows = <Widget>[];
+                                for (var i = 0;
+                                    i < filtered.length;
+                                    i += columns) {
+                                  final slice =
+                                      filtered.skip(i).take(columns).toList();
+                                  if (rows.isNotEmpty) {
+                                    rows.add(const SizedBox(height: gap));
                                   }
-                                  if (categoryState.isLoading) {
-                                    return Wrap(
-                                      spacing: gap,
-                                      runSpacing: gap,
-                                      children: [
-                                        for (var i = 0; i < columns * 2; i++)
-                                          SizedBox(
-                                            width: cardWidth,
-                                            child: CategoryCardSkeleton(
-                                              borderRadius:
-                                                  themeState.borderRadius,
+                                  rows.add(IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: List.generate(columns, (j) {
+                                        if (j >= slice.length) {
+                                          return const Expanded(
+                                              child: SizedBox.shrink());
+                                        }
+                                        final category = slice[j];
+                                        return Expanded(
+                                          child: Padding(
+                                            padding: EdgeInsets.only(
+                                                left: j == 0 ? 0 : gap),
+                                            child: _CategoryDirectoryCard(
+                                              category: category,
+                                              selected: _selectedCategoryId ==
+                                                      category.id &&
+                                                  width >= 960,
+                                              onTap: () {
+                                                if (width < 960) {
+                                                  _showMobileCategoryDetails(
+                                                    category: category,
+                                                    allProducts: productState
+                                                        .allProducts,
+                                                  );
+                                                } else {
+                                                  setState(() {
+                                                    _selectedCategoryId =
+                                                        _selectedCategoryId ==
+                                                                category.id
+                                                            ? null
+                                                            : category.id;
+                                                  });
+                                                }
+                                              },
+                                              onManage: () =>
+                                                  _showManageCategoryProductsDialog(
+                                                parentContext: context,
+                                                category: category,
+                                              ),
+                                              onEdit: () =>
+                                                  _showAddEditCategoryModal(
+                                                existingCategory: category,
+                                              ),
+                                              onDelete: () =>
+                                                  _confirmDeleteCategory(
+                                                      category),
                                             ),
                                           ),
-                                      ],
-                                    );
-                                  }
-                                  final rows = <Widget>[];
-                                  for (var i = 0;
-                                      i < filtered.length;
-                                      i += columns) {
-                                    final slice =
-                                        filtered.skip(i).take(columns).toList();
-                                    if (rows.isNotEmpty) {
-                                      rows.add(const SizedBox(height: gap));
-                                    }
-                                    rows.add(IntrinsicHeight(
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: List.generate(columns, (j) {
-                                          if (j >= slice.length) {
-                                            return const Expanded(
-                                                child: SizedBox.shrink());
-                                          }
-                                          final category = slice[j];
-                                          return Expanded(
-                                            child: Padding(
-                                              padding: EdgeInsets.only(
-                                                  left: j == 0 ? 0 : gap),
-                                              child: _CategoryDirectoryCard(
-                                                category: category,
-                                                selected: _selectedCategoryId ==
-                                                        category.id &&
-                                                    width >= 960,
-                                                onTap: () {
-                                                  if (width < 960) {
-                                                    _showMobileCategoryDetails(
-                                                      category: category,
-                                                      allProducts: productState
-                                                          .allProducts,
-                                                    );
-                                                  } else {
-                                                    setState(() {
-                                                      _selectedCategoryId =
-                                                          _selectedCategoryId ==
-                                                                  category.id
-                                                              ? null
-                                                              : category.id;
-                                                    });
-                                                  }
-                                                },
-                                                onManage: () =>
-                                                    _showManageCategoryProductsDialog(
-                                                  parentContext: context,
-                                                  category: category,
-                                                ),
-                                                onEdit: () =>
-                                                    _showAddEditCategoryModal(
-                                                  existingCategory: category,
-                                                ),
-                                                onDelete: () =>
-                                                    _confirmDeleteCategory(
-                                                        category),
-                                              ),
-                                            ),
-                                          );
-                                        }),
-                                      ),
-                                    ));
-                                  }
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: rows,
-                                  );
-                                }),
-                              ),
-                              if (showSplitPanel) ...[
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  flex: 2,
-                                  child: _CategoryDetailsPanel(
-                                    category: selectedCat,
-                                    allProducts: productState.allProducts,
-                                    onClose: () => setState(
-                                        () => _selectedCategoryId = null),
-                                    onManage: () =>
-                                        _showManageCategoryProductsDialog(
-                                      parentContext: context,
-                                      category: selectedCat,
+                                        );
+                                      }),
                                     ),
-                                    onEdit: () => _showAddEditCategoryModal(
-                                      existingCategory: selectedCat,
-                                    ),
-                                    onDelete: () =>
-                                        _confirmDeleteCategory(selectedCat),
-                                  ),
-                                ),
-                              ],
-                            ],
+                                  ));
+                                }
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: rows,
+                                );
+                              },
+                            ),
                           ),
+                          if (showSplitPanel) ...[
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 2,
+                              child: _CategoryDetailsPanel(
+                                category: selectedCat,
+                                allProducts: productState.allProducts,
+                                onClose: () =>
+                                    setState(() => _selectedCategoryId = null),
+                                onManage: () =>
+                                    _showManageCategoryProductsDialog(
+                                  parentContext: context,
+                                  category: selectedCat,
+                                ),
+                                onEdit: () => _showAddEditCategoryModal(
+                                  existingCategory: selectedCat,
+                                ),
+                                onDelete: () =>
+                                    _confirmDeleteCategory(selectedCat),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 );
               },
             );
@@ -1271,21 +1259,22 @@ class _CategoriesViewState extends State<CategoriesView>
 
   Widget _buildHeader({
     required BuildContext context,
+    required AppSemanticColors sem,
     required bool isMobile,
     required bool isDark,
     required Color primary,
     required int totalCategories,
+    required bool isLoading,
   }) {
-    final scheme = Theme.of(context).colorScheme;
     final titleBlock = Row(
       children: [
         Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: primary.withValues(alpha: isDark ? .20 : .12),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: primary.withValues(alpha: .28)),
+            color: primary.withValues(alpha: isDark ? 0.18 : 0.1),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: primary.withValues(alpha: 0.25)),
           ),
           child: Icon(Icons.category_rounded, size: 20, color: primary),
         ),
@@ -1294,21 +1283,49 @@ class _CategoriesViewState extends State<CategoriesView>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Categories',
-                style: TextStyle(
-                  fontSize: isMobile ? 16 : 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                  color: scheme.onSurface,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Categories',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: isMobile ? 16 : 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: sem.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: primary.withValues(alpha: 0.22)),
+                    ),
+                    child: Text(
+                      '${AppFormatters.formatNumber(totalCategories)} total',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 2),
               Text(
-                '$totalCategories categories · Organize products, sub-categories & storefront visibility',
+                'Organize products, sub-categories & storefront visibility',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12.5,
+                  color: sem.textSecondary,
+                ),
               ),
             ],
           ),
@@ -1316,37 +1333,66 @@ class _CategoriesViewState extends State<CategoriesView>
       ],
     );
 
-    final addButton = FilledButton.icon(
-      onPressed: () => _showAddEditCategoryModal(),
-      style: FilledButton.styleFrom(
-        backgroundColor: primary,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      icon: const Icon(Icons.add_rounded, size: 18),
-      label: const Text(
-        'Add category',
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-      ),
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OutlinedButton.icon(
+          icon: isLoading
+              ? SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: sem.textSecondary,
+                  ),
+                )
+              : const Icon(Icons.refresh_rounded, size: 16),
+          label: const Text('Refresh'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: sem.textSecondary,
+            side: BorderSide(color: sem.borderSubtle),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            textStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          onPressed: isLoading
+              ? null
+              : () =>
+                  context.read<CategoryBloc>().add(const LoadCategories()),
+        ),
+        FilledButton.icon(
+          onPressed: () => _showAddEditCategoryModal(),
+          style: FilledButton.styleFrom(
+            backgroundColor: primary,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            textStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          icon: const Icon(Icons.add_rounded, size: 17),
+          label: const Text('Add category'),
+        ),
+      ],
     );
 
     return Container(
       padding: EdgeInsets.all(isMobile ? 14 : 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              primary.withValues(alpha: isDark ? .14 : .07),
-              scheme.surface,
-            ),
-            scheme.surface,
-          ],
-        ),
-        border: Border.all(color: primary.withValues(alpha: .22)),
+        color: sem.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sem.borderSubtle),
       ),
       child: isMobile
           ? Column(
@@ -1354,14 +1400,14 @@ class _CategoriesViewState extends State<CategoriesView>
               children: [
                 titleBlock,
                 const SizedBox(height: 12),
-                addButton,
+                actions,
               ],
             )
           : Row(
               children: [
                 Expanded(child: titleBlock),
                 const SizedBox(width: 14),
-                addButton,
+                actions,
               ],
             ),
     );
@@ -1369,19 +1415,19 @@ class _CategoriesViewState extends State<CategoriesView>
 
   Widget _buildFilterToolbar({
     required BuildContext context,
+    required AppSemanticColors sem,
     required bool isMobile,
     required bool isDark,
     required ColorScheme scheme,
     required int filteredCount,
     required int totalCount,
   }) {
-    final theme = Theme.of(context);
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: .22)),
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: sem.borderSubtle),
     );
     final focusedBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       borderSide: BorderSide(color: scheme.primary, width: 1.4),
     );
     InputDecoration inputDec({
@@ -1391,18 +1437,18 @@ class _CategoriesViewState extends State<CategoriesView>
     }) =>
         InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(
+          hintStyle: GoogleFonts.plusJakartaSans(
             fontSize: 12.5,
-            color: scheme.onSurfaceVariant.withValues(alpha: .8),
+            color: sem.textMuted,
           ),
           isDense: true,
           filled: true,
-          fillColor: scheme.surface,
+          fillColor: sem.surfaceSubtle,
           contentPadding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-          prefixIcon: Icon(icon, size: 17, color: scheme.onSurfaceVariant),
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          prefixIcon: Icon(icon, size: 16, color: sem.textMuted),
           prefixIconConstraints:
-              const BoxConstraints(minWidth: 38, minHeight: 38),
+              const BoxConstraints(minWidth: 36, minHeight: 36),
           suffixIcon: suffix,
           border: border,
           enabledBorder: border,
@@ -1411,10 +1457,10 @@ class _CategoriesViewState extends State<CategoriesView>
 
     final searchField = TextField(
       controller: _searchController,
-      style: TextStyle(
+      style: GoogleFonts.plusJakartaSans(
         fontSize: 13,
         fontWeight: FontWeight.w500,
-        color: scheme.onSurface,
+        color: sem.textPrimary,
       ),
       onChanged: (_) => setState(() {}),
       decoration: inputDec(
@@ -1433,12 +1479,13 @@ class _CategoriesViewState extends State<CategoriesView>
     final statusDropdown = DropdownButtonFormField<String>(
       initialValue: _statusFilter,
       isExpanded: true,
+      dropdownColor: sem.surfaceElevated,
       icon: Icon(Icons.keyboard_arrow_down_rounded,
-          size: 18, color: scheme.onSurfaceVariant),
-      style: TextStyle(
+          size: 18, color: sem.textSecondary),
+      style: GoogleFonts.plusJakartaSans(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: scheme.onSurface,
+        color: sem.textPrimary,
       ),
       decoration: inputDec(
         hint: 'All Statuses',
@@ -1460,9 +1507,9 @@ class _CategoriesViewState extends State<CategoriesView>
     return Container(
       padding: EdgeInsets.all(isMobile ? 10 : 12),
       decoration: BoxDecoration(
-        color: scheme.onSurface.withValues(alpha: isDark ? .04 : .025),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: .16)),
+        color: sem.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sem.borderSubtle),
       ),
       child: Wrap(
         spacing: 10,
@@ -1488,10 +1535,11 @@ class _CategoriesViewState extends State<CategoriesView>
             ),
           Text(
             'Showing $filteredCount of $totalCount',
-            style: TextStyle(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
+              color: sem.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1574,6 +1622,7 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final sem = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final category = widget.category;
     final bannerUrl = category.bannerImage?.trim() ?? '';
@@ -1581,8 +1630,7 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
     final primaryImage = mainUrl.isNotEmpty ? mainUrl : bannerUrl;
     final description = category.description?.trim() ?? '';
     final hasPdf = category.cataloguePdf?.isNotEmpty ?? false;
-    final activeColor =
-        category.isActive ? const Color(0xFF16834B) : colors.onSurfaceVariant;
+    final activeColor = category.isActive ? sem.success : sem.textMuted;
     final highlight = _hovered || widget.selected;
 
     return MouseRegion(
@@ -1592,27 +1640,27 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(14),
+          color: sem.surfaceElevated,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: widget.selected
-                ? colors.primary.withValues(alpha: .7)
+                ? colors.primary.withValues(alpha: 0.75)
                 : highlight
-                    ? colors.primary.withValues(alpha: .38)
-                    : theme.dividerColor.withValues(alpha: .18),
+                    ? colors.primary.withValues(alpha: 0.4)
+                    : sem.borderSubtle,
             width: widget.selected ? 1.5 : 1,
           ),
           boxShadow: [
             if (highlight)
               BoxShadow(
-                color: colors.primary.withValues(alpha: isDark ? .14 : .08),
-                blurRadius: 14,
+                color: colors.primary.withValues(alpha: isDark ? 0.14 : 0.06),
+                blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(11),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -1622,7 +1670,7 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                 children: [
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1630,34 +1678,27 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                width: 84,
-                                height: 84,
+                                width: 56,
+                                height: 56,
                                 decoration: BoxDecoration(
-                                  color: primaryImage.isEmpty
-                                      ? colors.primary
-                                          .withValues(alpha: isDark ? .10 : .05)
-                                      : colors.onSurface.withValues(
-                                          alpha: isDark ? .05 : .03),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: theme.dividerColor
-                                        .withValues(alpha: .18),
-                                  ),
+                                  color: sem.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: sem.borderSubtle),
                                 ),
                                 clipBehavior: Clip.antiAlias,
                                 child: primaryImage.isEmpty
                                     ? Center(
                                         child: Icon(
                                           Icons.category_outlined,
-                                          size: 28,
+                                          size: 22,
                                           color: colors.primary
-                                              .withValues(alpha: .7),
+                                              .withValues(alpha: 0.7),
                                         ),
                                       )
                                     : ImagePreview(
                                         url: primaryImage,
-                                        width: 84,
-                                        height: 84,
+                                        width: 56,
+                                        height: 56,
                                         fit: BoxFit.cover,
                                         borderRadius: 0,
                                         enableEnlarge: false,
@@ -1670,18 +1711,33 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
                                       children: [
+                                        Expanded(
+                                          child: Text(
+                                            category.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: sem.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8, vertical: 3),
                                           decoration: BoxDecoration(
                                             color: activeColor.withValues(
-                                                alpha: isDark ? .16 : .10),
+                                                alpha: 0.1),
                                             borderRadius:
-                                                BorderRadius.circular(20),
+                                                BorderRadius.circular(999),
                                             border: Border.all(
                                               color: activeColor.withValues(
-                                                  alpha: .35),
+                                                  alpha: 0.28),
                                             ),
                                           ),
                                           child: Row(
@@ -1691,10 +1747,7 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                                                 width: 6,
                                                 height: 6,
                                                 decoration: BoxDecoration(
-                                                  color: isDark &&
-                                                          category.isActive
-                                                      ? const Color(0xFF34D399)
-                                                      : activeColor,
+                                                  color: activeColor,
                                                   shape: BoxShape.circle,
                                                 ),
                                               ),
@@ -1703,116 +1756,64 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                                                 category.isActive
                                                     ? 'Active'
                                                     : 'Inactive',
-                                                style: TextStyle(
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
                                                   fontSize: 10.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: isDark &&
-                                                          category.isActive
-                                                      ? const Color(0xFF34D399)
-                                                      : activeColor,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: activeColor,
                                                 ),
                                               ),
                                             ],
                                           ),
                                         ),
-                                        const Spacer(),
-                                        if (hasPdf)
-                                          Tooltip(
-                                            message: 'Catalogue PDF attached',
-                                            child: Container(
-                                              padding: const EdgeInsets.all(4),
-                                              decoration: BoxDecoration(
-                                                color: colors.onSurface
-                                                    .withValues(alpha: .06),
-                                                borderRadius:
-                                                    BorderRadius.circular(7),
-                                                border: Border.all(
-                                                  color: theme.dividerColor
-                                                      .withValues(alpha: .2),
-                                                ),
-                                              ),
-                                              child: Icon(
-                                                Icons.picture_as_pdf_outlined,
-                                                size: 13,
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                            ),
-                                          ),
                                       ],
                                     ),
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 3),
                                     Row(
                                       children: [
-                                        if (mainUrl.isNotEmpty &&
-                                            bannerUrl.isNotEmpty)
-                                          Container(
-                                            width: 22,
-                                            height: 22,
-                                            margin:
-                                                const EdgeInsets.only(right: 6),
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              border: Border.all(
-                                                color: theme.dividerColor
-                                                    .withValues(alpha: .2),
-                                              ),
-                                            ),
-                                            clipBehavior: Clip.antiAlias,
-                                            child: ImagePreview(
-                                              url: bannerUrl,
-                                              width: 22,
-                                              height: 22,
-                                              fit: BoxFit.cover,
-                                              borderRadius: 0,
-                                              enableEnlarge: false,
-                                              title: category.name,
-                                            ),
-                                          ),
                                         Expanded(
                                           child: Text(
-                                            category.name,
+                                            '/${category.slug}',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w700,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: sem.textMuted,
                                             ),
                                           ),
                                         ),
+                                        if (hasPdf)
+                                          Tooltip(
+                                            message: 'Catalogue PDF attached',
+                                            child: Icon(
+                                              Icons.picture_as_pdf_outlined,
+                                              size: 14,
+                                              color: sem.textMuted,
+                                            ),
+                                          ),
                                       ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '/${category.slug}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: colors.onSurfaceVariant,
-                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            description.isEmpty
-                                ? 'No description'
-                                : description,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.35,
-                              color: colors.onSurfaceVariant
-                                  .withValues(alpha: .85),
+                          if (description.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                height: 1.4,
+                                color: sem.textSecondary,
+                              ),
                             ),
-                          ),
+                          ],
                           const Spacer(),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           Row(
                             children: [
                               Flexible(
@@ -1822,11 +1823,12 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                                       '${category.productsCount} ${category.productsCount == 1 ? 'product' : 'products'}',
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 8),
                               Flexible(
                                 child: _MetaPill(
                                   icon: Icons.account_tree_outlined,
-                                  label: '${category.subCategories.length} sub',
+                                  label:
+                                      '${category.subCategories.length} sub',
                                 ),
                               ),
                             ],
@@ -1835,13 +1837,10 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                       ),
                     ),
                   ),
-                  Divider(
-                    height: 1,
-                    color: theme.dividerColor.withValues(alpha: .14),
-                  ),
+                  Divider(height: 1, color: sem.divider),
                   Padding(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     child: Row(
                       children: [
                         Expanded(
@@ -1850,11 +1849,11 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                             child: TextButton.icon(
                               onPressed: widget.onManage,
                               icon: const Icon(Icons.tune_rounded, size: 14),
-                              label: const Text(
+                              label: Text(
                                 'Manage products',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1871,12 +1870,14 @@ class _CategoryDirectoryCardState extends State<_CategoryDirectoryCard> {
                           onPressed: widget.onEdit,
                           tooltip: 'Edit category',
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          icon: Icon(Icons.edit_outlined,
+                              size: 17, color: sem.textSecondary),
                         ),
                         PopupMenuButton<String>(
                           tooltip: 'More category actions',
                           padding: EdgeInsets.zero,
-                          iconSize: 18,
+                          iconSize: 17,
+                          iconColor: sem.textSecondary,
                           onSelected: (_) => widget.onDelete(),
                           itemBuilder: (_) => const [
                             PopupMenuItem(
@@ -1905,27 +1906,30 @@ class _MetaPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final sem = AppSemanticColors.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: scheme.onSurface.withValues(alpha: .05),
-        borderRadius: BorderRadius.circular(8),
+        color: sem.surfaceSubtle,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: sem.borderSubtle),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12.5, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 4),
+          Icon(icon, size: 12.5, color: sem.textMuted),
+          const SizedBox(width: 5),
           Flexible(
-              child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
+            child: Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: sem.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          )),
+          ),
         ],
       ),
     );
