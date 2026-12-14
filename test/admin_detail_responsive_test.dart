@@ -29,6 +29,15 @@ void main() {
     'createdAt': '2026-12-01T06:00:00Z',
     'items': [],
   };
+  const warehouseMessage =
+      'Configure the Velocity warehouse ID and pickup location before booking';
+  const failedShipment = {
+    'operationId': 'failed-booking',
+    'provider': 'VELOCITY',
+    'bookingState': 'FAILED',
+    'lastErrorCode': 'VELOCITY_WAREHOUSE_REQUIRED',
+    'lastErrorMessage': warehouseMessage,
+  };
   test('order refresh keeps rows and a newer search clears stale totals',
       () async {
     final refresh = Completer<http.Response>();
@@ -254,9 +263,21 @@ void main() {
                   'pages': 1
                 },
               '/api/orders/$orderId' => {'order': order},
-              '/api/orders/$orderId/cases' ||
-              '/api/orders/$orderId/shipments' =>
-                {'data': <String, dynamic>{}},
+              '/api/orders/$orderId/cases' => {'data': <String, dynamic>{}},
+              '/api/orders/$orderId/shipments' => {
+                  'data': {
+                    'operations': [
+                      if (width != 768)
+                        {
+                          'operationId': 'newer-shipment',
+                          'provider': 'VELOCITY',
+                          'bookingState': width == 320 ? 'CANCELLED' : 'BOOKED',
+                          'awbCode': 'test-awb',
+                        },
+                      failedShipment,
+                    ],
+                  },
+                },
               '/api/customers' => {
                   'data': [
                     {
@@ -305,6 +326,26 @@ void main() {
             )));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        if (view == 'Order details') {
+          final history = find.text('Earlier booking failures');
+          final activeWarning =
+              find.textContaining('Provider Note (VELOCITY_WAREHOUSE_REQUIRED)');
+          if (width == 768) {
+            expect(history, findsNothing);
+            expect(activeWarning, findsOneWidget);
+            expect(find.text('Reconcile'), findsNothing);
+          } else {
+            expect(activeWarning, findsNothing);
+            expect(history, findsOneWidget);
+            expect(find.text(warehouseMessage), findsNothing);
+            await tester.ensureVisible(history);
+            await tester.tap(history);
+            await tester.pumpAndSettle();
+            expect(find.text(warehouseMessage), findsOneWidget);
+            expect(find.text('Reconcile'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          }
+        }
         if (view == 'Order queue' && width == 320) {
           expect(find.textContaining('Payment:'), findsOneWidget);
           expect(find.text('01 Dec 2026, 11:30 AM IST'), findsOneWidget);

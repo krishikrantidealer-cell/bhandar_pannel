@@ -3760,6 +3760,26 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
+    bool isVelocityWarehouseFailure(Map<String, dynamic> operation) =>
+        operation['provider'] == 'VELOCITY' &&
+        operation['bookingState'] == 'FAILED' &&
+        operation['lastErrorCode'] == 'VELOCITY_WAREHOUSE_REQUIRED';
+
+    final currentOperations = <Map<String, dynamic>>[];
+    final earlierBookingFailures = <Map<String, dynamic>>[];
+    var hasNewerVelocityShipment = false;
+    // Shipment operations arrive newest first.
+    for (final operation in operations) {
+      if (hasNewerVelocityShipment && isVelocityWarehouseFailure(operation)) {
+        earlierBookingFailures.add(operation);
+      } else {
+        currentOperations.add(operation);
+      }
+      if (operation['provider'] == 'VELOCITY' &&
+          const {'BOOKED', 'CANCELLED'}.contains(operation['bookingState'])) {
+        hasNewerVelocityShipment = true;
+      }
+    }
     final hasActiveVelocityBooking = operations.any((operation) =>
         operation['provider'] == 'VELOCITY' &&
         const {'BOOKING', 'BOOKED', 'UNCERTAIN'}
@@ -3846,7 +3866,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
               style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
             )
           else
-            for (final op in operations)
+            for (final op in currentOperations)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
@@ -3908,16 +3928,17 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        TextButton(
-                          onPressed: _saving
-                              ? null
-                              : () => _runOfflineMutation(
-                                    () => repo.reconcileShipment(
-                                        order.id, op['operationId'].toString()),
-                                    'Shipment reconciled.',
-                                  ),
-                          child: const Text('Reconcile'),
-                        ),
+                        if (!isVelocityWarehouseFailure(op))
+                          TextButton(
+                            onPressed: _saving
+                                ? null
+                                : () => _runOfflineMutation(
+                                      () => repo.reconcileShipment(order.id,
+                                          op['operationId'].toString()),
+                                      'Shipment reconciled.',
+                                    ),
+                            child: const Text('Reconcile'),
+                          ),
                         if (op['bookingState'] == 'BOOKED' &&
                             op['provider'] == 'SHIPROCKET') ...[
                           TextButton(
@@ -3966,6 +3987,25 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                   ],
                 ),
               ),
+          if (earlierBookingFailures.isNotEmpty)
+            Material(
+              type: MaterialType.transparency,
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                title: const Text('Earlier booking failures'),
+                children: [
+                  for (final failure in earlierBookingFailures)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Velocity warehouse configuration'),
+                      subtitle: Text((failure['lastErrorMessage'] ??
+                              failure['lastErrorCode'])
+                          .toString()),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
