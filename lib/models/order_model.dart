@@ -515,6 +515,7 @@ class OrderModel {
   final String awbNumber;
   final String courierStatus;
   final Map<String, dynamic>? customerCancellationRequest;
+  final Map<String, dynamic>? customerReturnRequest;
   final String customerType;
   final String shopName;
   final String assignedAgent;
@@ -583,6 +584,7 @@ class OrderModel {
     this.awbNumber = '',
     this.courierStatus = '',
     this.customerCancellationRequest,
+    this.customerReturnRequest,
     this.customerType = 'Customer',
     this.shopName = '',
     this.assignedAgent = '',
@@ -810,6 +812,9 @@ class OrderModel {
       customerCancellationRequest: json['customerCancellationRequest'] is Map
           ? Map<String, dynamic>.from(json['customerCancellationRequest'] as Map)
           : null,
+      customerReturnRequest: json['customerReturnRequest'] is Map
+          ? Map<String, dynamic>.from(json['customerReturnRequest'] as Map)
+          : null,
       customerType: (json['customerType'] ?? 'Customer').toString(),
       shopName: (json['shopName'] ?? '').toString(),
       assignedAgent: (json['assignedAgent'] ?? '').toString(),
@@ -894,6 +899,7 @@ class OrderModel {
       awbNumber: awbNumber,
       courierStatus: courierStatus,
       customerCancellationRequest: customerCancellationRequest,
+      customerReturnRequest: customerReturnRequest,
       customerType: customerType,
       shopName: shopName,
       assignedAgent: assignedAgent,

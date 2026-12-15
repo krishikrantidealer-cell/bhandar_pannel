@@ -324,6 +324,13 @@ class BhandarRepository {
   Future<OrderModel> cancelOrder(String orderId) =>
       apiService.cancelOrder(orderId);
 
+  Future<OrderModel> approveOrderReturnReversePickup(String orderId,
+          {String? note}) =>
+      apiService.approveOrderReturnReversePickup(orderId, note: note);
+
+  Future<OrderModel> rejectOrderReturn(String orderId, {String? note}) =>
+      apiService.rejectOrderReturn(orderId, note: note);
+
   Future<Map<String, dynamic>> getOrderShipments(String orderId) =>
       apiService.getOrderShipments(orderId);
 

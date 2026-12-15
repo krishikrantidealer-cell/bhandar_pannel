@@ -748,6 +748,23 @@ class BhandarApiService {
             .post('/api/orders/${Uri.encodeComponent(id)}/cancel', body: {}),
       );
 
+  Future<OrderModel> approveOrderReturnReversePickup(String id,
+          {String? note}) async =>
+      _parseOrder(
+        await apiClient.post(
+          '/api/orders/${Uri.encodeComponent(id)}/return-approve',
+          body: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+        ),
+      );
+
+  Future<OrderModel> rejectOrderReturn(String id, {String? note}) async =>
+      _parseOrder(
+        await apiClient.post(
+          '/api/orders/${Uri.encodeComponent(id)}/return-reject',
+          body: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+        ),
+      );
+
   OrderModel _parseOrder(dynamic response) {
     if (response is Map) {
       final resData = response['order'] ?? response['data'] ?? response;

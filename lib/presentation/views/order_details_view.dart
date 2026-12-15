@@ -2177,6 +2177,28 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
     }
   }
 
+  Future<void> _handleReturnDecision(OrderModel order, bool approve) async {
+    if (!mounted || _saving) return;
+    final bloc = context.read<OrderBloc>();
+    setState(() {
+      _saving = true;
+      _actionError = null;
+    });
+    try {
+      if (approve) {
+        await bloc.repository.approveOrderReturnReversePickup(order.id);
+      } else {
+        await bloc.repository.rejectOrderReturn(order.id);
+      }
+      if (!bloc.isClosed) bloc.add(const LoadOrders(refresh: true));
+      if (mounted) await _loadDetail();
+    } catch (error) {
+      if (mounted) setState(() => _actionError = error.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Widget _buildShipmentOperationsCard(
     BuildContext context,
     OrderModel order,
@@ -2218,7 +2240,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Customer Cancellation Request: ${order.customerCancellationRequest!['status']}',
+                    'Customer Cancellation Request: ${(order.customerCancellationRequest!['status'] == 'REQUESTED' || order.customerCancellationRequest!['status'] == 'CARRIER_CANCEL_REQUESTED') ? 'To be cancelled (${order.customerCancellationRequest!['status']})' : order.customerCancellationRequest!['status'] == 'REJECTED' ? 'Faded (Picked up / Closed)' : order.customerCancellationRequest!['status']}',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   if ((order.customerCancellationRequest!['reason'] ?? '')
@@ -2230,7 +2252,86 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                         'Reason: ${order.customerCancellationRequest!['reason']}',
                       ),
                     ),
+                  if ((order.customerCancellationRequest!['resolutionNote'] ?? '')
+                      .toString()
+                      .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Note: ${order.customerCancellationRequest!['resolutionNote']}',
+                      ),
+                    ),
                 ],
+              ),
+            ),
+          if (order.customerReturnRequest != null &&
+              (order.customerReturnRequest!['status'] ?? 'NONE') != 'NONE')
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.blue.shade700),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Customer Return Request: ${order.customerReturnRequest!['status']}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if ((order.customerReturnRequest!['reason'] ?? '')
+                      .toString()
+                      .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Reason: ${order.customerReturnRequest!['reason']}',
+                      ),
+                    ),
+                  if ((order.customerReturnRequest!['reverseAwb'] ?? '')
+                      .toString()
+                      .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Reverse AWB: ${order.customerReturnRequest!['reverseAwb']} (${order.customerReturnRequest!['reverseCarrier'] ?? 'Velocity'})',
+                      ),
+                    ),
+                  if (order.customerReturnRequest!['status'] == 'REQUESTED')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _saving
+                                ? null
+                                : () => _handleReturnDecision(order, true),
+                            icon: const Icon(Icons.assignment_return, size: 16),
+                            label: const Text('Approve & Book Reverse Pickup'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _saving
+                                ? null
+                                : () => _handleReturnDecision(order, false),
+                            child: const Text('Reject Return'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (_shipmentsData['reverseTracking'] is Map)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _buildPill(
+                'Reverse Shipment: ${(_shipmentsData['reverseTracking'] as Map)['status'] ?? 'in_progress'}',
+                primaryColor,
               ),
             ),
           if (_shipmentsData['velocityDispatchStatus'] == 'CANCEL_REQUESTED')
