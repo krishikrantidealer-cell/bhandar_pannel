@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/repositories/bhandar_repository.dart';
+import '../../models/order_model.dart';
 import 'order_event.dart';
 import 'order_state.dart';
 
@@ -23,7 +24,17 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
     });
     on<FilterOrdersByStatus>((event, emit) {
       return _load(const LoadOrders(), emit,
-          criteria: state.copyWith(statusFilter: () => event.status, page: 1));
+          criteria: state.copyWith(
+              statusFilter: () => null,
+              displayStatusFilter: () => event.status?.monitoringApiValue,
+              page: 1));
+    });
+    on<FilterOrdersByDisplayStatus>((event, emit) {
+      return _load(const LoadOrders(), emit,
+          criteria: state.copyWith(
+              statusFilter: () => null,
+              displayStatusFilter: () => event.status,
+              page: 1));
     });
     on<ClearOrderFilters>((event, emit) {
       return _load(
@@ -32,6 +43,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         criteria: state.copyWith(
           searchQuery: '',
           statusFilter: () => null,
+          displayStatusFilter: () => null,
           filters: const {},
           page: 1,
         ),
@@ -77,6 +89,13 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         Map<String, String>.unmodifiable(event.filters ?? selection.filters);
     final search = selection.searchQuery;
     final status = selection.statusFilter;
+    final displayStatus = selection.displayStatusFilter;
+    final effectiveFilters = <String, String>{
+      ...filters,
+      if (status != null) 'orderStatus': status.monitoringApiValue,
+      if (displayStatus != null && displayStatus.isNotEmpty)
+        'orderStatus': displayStatus,
+    };
     final keepResults = event.refresh &&
         !state.isLoading &&
         page == state.page &&
@@ -97,7 +116,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
           limit: limit,
           search: search,
           status: status,
-          filters: filters);
+          filters: effectiveFilters);
       if (request != _request || emit.isDone) return;
       var resolvedPage = page;
       if (page > 1 && page > result.pages) {
@@ -107,7 +126,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
             limit: limit,
             search: search,
             status: status,
-            filters: filters);
+            filters: effectiveFilters);
         if (request != _request || emit.isDone) return;
       }
       emit(state.copyWith(

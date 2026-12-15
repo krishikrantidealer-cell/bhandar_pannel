@@ -614,13 +614,12 @@ class _DashboardViewState extends State<DashboardView> {
         items: const [
           '',
           'PENDING',
-          'CONFIRMED',
+          'PROCESSING',
           'SHIPPED',
+          'OUT_FOR_DELIVERY',
           'DELIVERED',
-          'HOLD',
           'CANCELLED',
-          'REFUNDED',
-          'FAILED',
+          'RTO',
         ]
             .map((v) => DropdownMenuItem(
                   value: v,
@@ -651,7 +650,7 @@ class _DashboardViewState extends State<DashboardView> {
           hint: 'All reasons',
           icon: Icons.flag_outlined,
         ),
-        items: const ['', 'PENDING_FULFILLMENT', 'HOLD', 'RETURN_REQUESTED']
+        items: const ['', 'PENDING_FULFILLMENT']
             .map((v) => DropdownMenuItem(
                   value: v,
                   child: Text(
@@ -768,7 +767,7 @@ class _DashboardViewState extends State<DashboardView> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Online amounts use orders placed in this period. Unsettled refunds are current; completed transfers use transfer date.',
+                'Online payments and COD collections for the selected period.',
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 14),
@@ -779,12 +778,6 @@ class _DashboardViewState extends State<DashboardView> {
               const Divider(height: 20),
               _moneyRow('COD due at order placement', s.payments.codDue),
               _moneyRow('Recorded COD collected', s.payments.codCollected),
-              _moneyRow(
-                'Unsettled manual refunds (${s.pendingManualRefundCount})',
-                s.payments.pendingManualRefunds,
-              ),
-              _moneyRow('Manual transfers completed in period',
-                  s.payments.completedManualRefunds),
               const Divider(height: 20),
               _moneyRow(
                 'Average net / retained-payment order',
@@ -811,17 +804,6 @@ class _DashboardViewState extends State<DashboardView> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  ActionChip(
-                    avatar:
-                        const Icon(Icons.assignment_late_outlined, size: 16),
-                    label: Text('Offline cases: ${s.openOfflineCaseCount}'),
-                    onPressed: () => context.go('/orders'),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.local_shipping_outlined, size: 16),
-                    label: Text('Shipment issues: ${s.shipmentIssueCount}'),
-                    onPressed: () => context.go('/orders'),
-                  ),
                   ActionChip(
                     avatar: const Icon(Icons.rate_review_outlined, size: 16),
                     label: Text('Pending reviews: ${s.pendingReviews}'),

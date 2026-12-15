@@ -64,26 +64,22 @@ class _OrdersViewState extends State<OrdersView> {
 
   void _syncStatusFilterFromRoute() {
     final raw = widget.initialStatusFilter?.trim().toUpperCase() ?? '';
-    final OrderStatus? parsed = switch (raw) {
+    final String? parsed = switch (raw) {
       '' => null,
-      'PENDING' || 'NOT_CONFIRMED' || 'NOTCONFIRMED' =>
-        OrderStatus.notConfirmed,
-      'CONFIRMED' => OrderStatus.confirmed,
-      'SHIPPED' => OrderStatus.shipped,
-      'DELIVERED' => OrderStatus.delivered,
-      'CANCELLED' => OrderStatus.cancelled,
-      'HOLD' => OrderStatus.hold,
-      'REFUNDED' => OrderStatus.refunded,
-      'FAILED' => OrderStatus.failed,
-      _ => OrderStatus.values
-          .where((e) => e.name.toUpperCase() == raw)
-          .firstOrNull,
+      'PENDING' => 'PENDING',
+      'PROCESSING' || 'CONFIRMED' => 'PROCESSING',
+      'SHIPPED' => 'SHIPPED',
+      'OUT_FOR_DELIVERY' => 'OUT_FOR_DELIVERY',
+      'DELIVERED' => 'DELIVERED',
+      'CANCELLED' => 'CANCELLED',
+      'RTO' || 'RTO_IN_TRANSIT' => 'RTO',
+      _ => null,
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final bloc = context.read<OrderBloc>();
-      if (bloc.state.statusFilter != parsed) {
-        bloc.add(FilterOrdersByStatus(parsed));
+      if (bloc.state.displayStatusFilter != parsed) {
+        bloc.add(FilterOrdersByDisplayStatus(parsed));
       }
     });
   }
@@ -255,8 +251,8 @@ class _OrdersViewState extends State<OrdersView> {
       for (final order in ordersToExport) {
         final itemsSummary =
             order.items.map((i) => '${i.title} (${i.quantity}x)').join('; ');
-        final placedDate =
-            DateFormat('yyyy-MM-dd HH:mm').format(AppFormatters.indiaTime(order.createdAt));
+        final placedDate = DateFormat('yyyy-MM-dd HH:mm')
+            .format(AppFormatters.indiaTime(order.createdAt));
         final row = [
           order.orderNumber,
           placedDate,
@@ -264,9 +260,9 @@ class _OrdersViewState extends State<OrdersView> {
           order.shopName,
           order.customerPhone,
           order.customerType,
-          order.status.label,
-          _paymentStatusLabel(order.paymentStatus),
-          _paymentMethodLabel(order.paymentMethod),
+          order.adminOrderStatusLabel,
+          order.paymentStatusLabel,
+          order.paymentMethodLabel,
           order.totalAmount.toStringAsFixed(2),
           order.advanceAmountPaid.toStringAsFixed(2),
           order.remainingAmount.toStringAsFixed(2),
@@ -323,22 +319,6 @@ class _OrdersViewState extends State<OrdersView> {
       if (mounted) setState(() => _isExporting = false);
     }
   }
-
-  static String _paymentStatusLabel(String raw) => switch (raw.toLowerCase()) {
-        'created' => 'Created',
-        'authorized' => 'Authorized',
-        'captured' => 'Captured',
-        'refunded' => 'Refunded',
-        'failed' => 'Failed',
-        _ => raw.isEmpty ? 'Unknown' : raw,
-      };
-
-  static String _paymentMethodLabel(String raw) => switch (raw.toUpperCase()) {
-        'PREPAID' => 'Prepaid',
-        'PARTIAL' => 'Partial',
-        'COD' => 'COD',
-        _ => raw.isEmpty ? 'Unknown' : raw,
-      };
 
   @override
   void dispose() {
@@ -400,7 +380,9 @@ class _OrdersViewState extends State<OrdersView> {
                           Text(order.customerName),
                           if (order.customerPhone.isNotEmpty)
                             Text(order.customerPhone),
-                          Text(AppFormatters.formatOrderTimestamp(order.createdAt),
+                          Text(
+                              AppFormatters.formatOrderTimestamp(
+                                  order.createdAt),
                               style: theme.textTheme.bodySmall),
                           const SizedBox(height: 8),
                           Wrap(
@@ -414,8 +396,8 @@ class _OrdersViewState extends State<OrdersView> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Payment: ${_paymentMethodLabel(order.paymentMethod)}'
-                            ' · ${_paymentStatusLabel(order.paymentStatus)}',
+                            'Payment: ${order.paymentMethodLabel}'
+                            ' · ${order.paymentStatusLabel}',
                           ),
                           Text(
                             'Fulfillment: ${order.courierStatus.isEmpty ? 'Not created' : order.courierStatus}',
@@ -447,7 +429,8 @@ class _OrdersViewState extends State<OrdersView> {
       spacing: 6,
       runSpacing: 4,
       children: [
-        _buildStatusBadge(order.status, label: 'Order: ${order.status.label}'),
+        _buildStatusBadge(order.status,
+            label: 'Order: ${order.adminOrderStatusLabel}'),
         if (order.courierStatus == 'CANCELLED')
           _buildStatusBadge(OrderStatus.cancelled, label: 'Shipment cancelled'),
       ],
@@ -600,7 +583,8 @@ class _OrdersViewState extends State<OrdersView> {
             final totalPages = orderState.pages.clamp(1, 1000);
             final safeCurrentPage = orderState.page;
             final startIndex = (safeCurrentPage - 1) * orderState.limit;
-            final pagedOrders = orderState.isLoading ? <OrderModel>[] : orderState.orders;
+            final pagedOrders =
+                orderState.isLoading ? <OrderModel>[] : orderState.orders;
             final endIndex = startIndex + pagedOrders.length;
 
             return SingleChildScrollView(
@@ -697,12 +681,12 @@ class _OrdersViewState extends State<OrdersView> {
                             ),
                           ),
                           OutlinedButton.icon(
-                            onPressed: orderState.isLoading ||
-                                    orderState.isRefreshing
-                                ? null
-                                : () => context
-                                    .read<OrderBloc>()
-                                    .add(const LoadOrders(refresh: true)),
+                            onPressed:
+                                orderState.isLoading || orderState.isRefreshing
+                                    ? null
+                                    : () => context
+                                        .read<OrderBloc>()
+                                        .add(const LoadOrders(refresh: true)),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 10),
@@ -764,10 +748,10 @@ class _OrdersViewState extends State<OrdersView> {
                           detail: 'Current filters',
                           icon: Icons.receipt_long_rounded,
                           color: const Color(0xFF10B981),
-                          selected: orderState.statusFilter == null,
+                          selected: orderState.displayStatusFilter == null,
                           onTap: () => context
                               .read<OrderBloc>()
-                              .add(const FilterOrdersByStatus(null)),
+                              .add(const FilterOrdersByDisplayStatus(null)),
                         ),
                         DashboardMetric(
                           label: 'Order value',
@@ -778,27 +762,26 @@ class _OrdersViewState extends State<OrdersView> {
                           color: const Color(0xFF10B981),
                           onTap: () => context
                               .read<OrderBloc>()
-                              .add(const FilterOrdersByStatus(null)),
+                              .add(const FilterOrdersByDisplayStatus(null)),
                         ),
                         DashboardMetric(
-                          label: 'Pending & confirmed',
+                          label: 'Pending / processing',
                           value: AppFormatters.formatNumber(
                               orderState.summaryPendingCount +
                                   orderState.summaryConfirmedCount),
-                          detail:
-                              '${AppFormatters.formatNumber(orderState.summaryPendingCount)} pending · ${AppFormatters.formatNumber(orderState.summaryConfirmedCount)} confirmed',
+                          detail: 'Awaiting dispatch team',
                           icon: Icons.pending_actions_rounded,
                           color: const Color(0xFFF59E0B),
-                          selected: orderState.statusFilter ==
-                                  OrderStatus.notConfirmed ||
-                              orderState.statusFilter == OrderStatus.confirmed,
+                          selected: orderState.displayStatusFilter ==
+                                  'PENDING' ||
+                              orderState.displayStatusFilter == 'PROCESSING',
                           onTap: () {
                             final target = orderState.summaryPendingCount > 0
-                                ? OrderStatus.notConfirmed
-                                : OrderStatus.confirmed;
+                                ? 'PENDING'
+                                : 'PROCESSING';
                             context.read<OrderBloc>().add(
-                                  FilterOrdersByStatus(
-                                    orderState.statusFilter == target
+                                  FilterOrdersByDisplayStatus(
+                                    orderState.displayStatusFilter == target
                                         ? null
                                         : target,
                                   ),
@@ -814,13 +797,12 @@ class _OrdersViewState extends State<OrdersView> {
                           icon: Icons.task_alt_rounded,
                           color: const Color(0xFF10B981),
                           selected:
-                              orderState.statusFilter == OrderStatus.delivered,
+                              orderState.displayStatusFilter == 'DELIVERED',
                           onTap: () => context.read<OrderBloc>().add(
-                                FilterOrdersByStatus(
-                                  orderState.statusFilter ==
-                                          OrderStatus.delivered
+                                FilterOrdersByDisplayStatus(
+                                  orderState.displayStatusFilter == 'DELIVERED'
                                       ? null
-                                      : OrderStatus.delivered,
+                                      : 'DELIVERED',
                                 ),
                               ),
                         ),
@@ -927,8 +909,8 @@ class _OrdersViewState extends State<OrdersView> {
                                   ),
                                   contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 8),
-                                  prefixIcon:
-                                      const Icon(Icons.search_rounded, size: 18),
+                                  prefixIcon: const Icon(Icons.search_rounded,
+                                      size: 18),
                                   suffixIcon: _searchController.text.isNotEmpty
                                       ? IconButton(
                                           icon: const Icon(Icons.clear_rounded,
@@ -947,7 +929,7 @@ class _OrdersViewState extends State<OrdersView> {
                             );
 
                             final hasActiveFilters =
-                                orderState.statusFilter != null ||
+                                orderState.displayStatusFilter != null ||
                                     orderState.filters.isNotEmpty ||
                                     _searchController.text.trim().isNotEmpty;
 
@@ -957,43 +939,49 @@ class _OrdersViewState extends State<OrdersView> {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 _buildFilterDropdown(
-                                  value:
-                                      orderState.statusFilter?.apiValue ?? '',
+                                  value: orderState.displayStatusFilter ?? '',
                                   isDark: isDark,
                                   options: [
                                     (value: '', label: 'All Statuses'),
                                     ...OrderStatusX.adminFilters.map((s) => (
-                                          value: s.apiValue,
-                                          label: s.label,
+                                          value: s.monitoringApiValue,
+                                          label: switch (s.monitoringApiValue) {
+                                            'PENDING' => 'Pending',
+                                            'PROCESSING' => 'Processing',
+                                            'SHIPPED' => 'Shipped',
+                                            'OUT_FOR_DELIVERY' =>
+                                              'Out for Delivery',
+                                            'DELIVERED' => 'Delivered',
+                                            'CANCELLED' => 'Cancelled',
+                                            'RTO' => 'RTO',
+                                            _ => s.label,
+                                          },
                                         )),
                                   ],
-                                  onChanged: (val) {
-                                    if (val == null || val.isEmpty) {
-                                      context.read<OrderBloc>().add(
-                                          const FilterOrdersByStatus(null));
-                                    } else {
-                                      final matched = OrderStatusX.adminFilters
-                                          .firstWhere((s) => s.apiValue == val);
-                                      context
-                                          .read<OrderBloc>()
-                                          .add(FilterOrdersByStatus(matched));
-                                    }
-                                  },
+                                  onChanged: (val) => context
+                                      .read<OrderBloc>()
+                                      .add(FilterOrdersByDisplayStatus(
+                                          val == null || val.isEmpty
+                                              ? null
+                                              : val)),
                                 ),
                                 _buildFilterDropdown(
-                                  value:
-                                      orderState.filters['paymentStatus'] ?? '',
+                                  value: orderState
+                                          .filters['paymentDisplayStatus'] ??
+                                      '',
                                   isDark: isDark,
                                   options: const [
                                     (value: '', label: 'All Payments'),
-                                    (value: 'created', label: 'Created'),
-                                    (value: 'authorized', label: 'Authorized'),
-                                    (value: 'captured', label: 'Captured'),
-                                    (value: 'refunded', label: 'Refunded'),
-                                    (value: 'failed', label: 'Failed'),
+                                    (value: 'PENDING', label: 'Pending'),
+                                    (value: 'PREPAID', label: 'Prepaid'),
+                                    (
+                                      value: 'PARTIALLY_PAID',
+                                      label: 'Partially Paid'
+                                    ),
+                                    (value: 'FAILED', label: 'Failed'),
                                   ],
                                   onChanged: (val) => _updateFilter(
-                                      orderState, 'paymentStatus', val),
+                                      orderState, 'paymentDisplayStatus', val),
                                 ),
                                 _buildFilterDropdown(
                                   value:
@@ -1001,8 +989,8 @@ class _OrdersViewState extends State<OrdersView> {
                                   isDark: isDark,
                                   options: const [
                                     (value: '', label: 'All Methods'),
-                                    (value: 'PREPAID', label: 'Prepaid'),
-                                    (value: 'PARTIAL', label: 'Partial'),
+                                    (value: 'PREPAID', label: 'Online'),
+                                    (value: 'PARTIAL', label: 'Partial paid'),
                                     (value: 'COD', label: 'COD'),
                                   ],
                                   onChanged: (val) => _updateFilter(
@@ -1084,8 +1072,7 @@ class _OrdersViewState extends State<OrdersView> {
                                   selected: isCustomNonMonth,
                                   primaryColor: primaryColor,
                                   isDark: isDark,
-                                  onTap: () =>
-                                      _pickCustomDateRange(orderState),
+                                  onTap: () => _pickCustomDateRange(orderState),
                                 ),
                                 Padding(
                                   padding:
@@ -1141,7 +1128,9 @@ class _OrdersViewState extends State<OrdersView> {
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.2,
-                            color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
+                            color: isDark
+                                ? const Color(0xFFF8FAFC)
+                                : const Color(0xFF0F172A),
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -1151,191 +1140,231 @@ class _OrdersViewState extends State<OrdersView> {
                             padding: const EdgeInsets.only(bottom: 10),
                             child: Text(orderState.errorMessage!,
                                 style: TextStyle(
-                                    color: Theme.of(context).colorScheme.error)),
+                                    color:
+                                        Theme.of(context).colorScheme.error)),
                           ),
                         LayoutBuilder(
                           builder: (context, constraints) {
                             if (constraints.maxWidth < 760) {
-                              return _buildCompactOrders(context, pagedOrders, orderState);
+                              return _buildCompactOrders(
+                                  context, pagedOrders, orderState);
                             }
                             return CustomTable(
-                          minWidth: 950,
-                          isLoading: orderState.isLoading,
-                          isRefreshing: orderState.isRefreshing,
-                          loadingRowCount: 8,
-                          emptyMessage: 'No orders found matching your criteria',
-                          columns: const [
-                            TableColumnDef(label: 'Order #', flex: 2),
-                            TableColumnDef(label: 'Customer', flex: 3),
-                            TableColumnDef(label: 'Items & SKU', flex: 3),
-                            TableColumnDef(label: 'Payment', flex: 2),
-                            TableColumnDef(label: 'Date & Time', flex: 2),
-                            TableColumnDef(label: 'Status', flex: 2),
-                            TableColumnDef(label: 'Actions', width: 90, alignment: Alignment.centerRight),
-                          ],
-                          rows: pagedOrders.map((order) {
-                            return [
-                              // Order #
-                              InkWell(
-                                onTap: () => _navigateToOrderDetails(context, order),
-                                borderRadius: BorderRadius.circular(4),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      order.orderNumber,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                        color: primaryColor,
-                                      ),
-                                    ),
-                                    Text(
-                                      'ID: ${order.id.length > 8 ? order.id.substring(order.id.length - 8) : order.id}',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // Customer
-                              InkWell(
-                                onTap: () => _navigateToOrderDetails(context, order),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      order.customerName,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                        color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      order.customerPhone,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // Items & Amount
-                              InkWell(
-                                onTap: () => _navigateToOrderDetails(context, order),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (order.items.isNotEmpty)
-                                      ImagePreview(
-                                        url: order.items.first.image,
-                                        width: 32,
-                                        height: 32,
-                                        borderRadius: 5,
-                                        enableEnlarge: true,
-                                        title: order.items.first.title,
-                                        subtitle: order.items.first.sku != null ? 'SKU: ${order.items.first.sku}' : null,
-                                      ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            _orderAmountLabel(order),
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w800,
-                                              color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
-                                            ),
+                              minWidth: 950,
+                              isLoading: orderState.isLoading,
+                              isRefreshing: orderState.isRefreshing,
+                              loadingRowCount: 8,
+                              emptyMessage:
+                                  'No orders found matching your criteria',
+                              columns: const [
+                                TableColumnDef(label: 'Order #', flex: 2),
+                                TableColumnDef(label: 'Customer', flex: 3),
+                                TableColumnDef(label: 'Items & SKU', flex: 3),
+                                TableColumnDef(label: 'Payment', flex: 2),
+                                TableColumnDef(label: 'Date & Time', flex: 2),
+                                TableColumnDef(label: 'Status', flex: 2),
+                                TableColumnDef(
+                                    label: 'Actions',
+                                    width: 90,
+                                    alignment: Alignment.centerRight),
+                              ],
+                              rows: pagedOrders.map((order) {
+                                return [
+                                  // Order #
+                                  InkWell(
+                                    onTap: () =>
+                                        _navigateToOrderDetails(context, order),
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          order.orderNumber,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                            color: primaryColor,
                                           ),
-                                          Text(
-                                            order.items.isNotEmpty && order.items.first.sku != null && order.items.first.sku!.isNotEmpty
+                                        ),
+                                        Text(
+                                          'ID: ${order.id.length > 8 ? order.id.substring(order.id.length - 8) : order.id}',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // Customer
+                                  InkWell(
+                                    onTap: () =>
+                                        _navigateToOrderDetails(context, order),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          order.customerName,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                            color: isDark
+                                                ? const Color(0xFFF8FAFC)
+                                                : const Color(0xFF0F172A),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          order.customerPhone,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: isDark
+                                                ? const Color(0xFFCBD5E1)
+                                                : const Color(0xFF475569),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // Items & Amount
+                                  InkWell(
+                                    onTap: () =>
+                                        _navigateToOrderDetails(context, order),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (order.items.isNotEmpty)
+                                          ImagePreview(
+                                            url: order.items.first.image,
+                                            width: 32,
+                                            height: 32,
+                                            borderRadius: 5,
+                                            enableEnlarge: true,
+                                            title: order.items.first.title,
+                                            subtitle: order.items.first.sku !=
+                                                    null
                                                 ? 'SKU: ${order.items.first.sku}'
-                                                : '${order.items.length} item(s)',
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                                : null,
                                           ),
-                                        ],
-                                      ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                _orderAmountLabel(order),
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isDark
+                                                      ? const Color(0xFF34D399)
+                                                      : const Color(0xFF059669),
+                                                ),
+                                              ),
+                                              Text(
+                                                order.items.isNotEmpty &&
+                                                        order.items.first.sku !=
+                                                            null &&
+                                                        order.items.first.sku!
+                                                            .isNotEmpty
+                                                    ? 'SKU: ${order.items.first.sku}'
+                                                    : '${order.items.length} item(s)',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isDark
+                                                      ? const Color(0xFF94A3B8)
+                                                      : const Color(0xFF64748B),
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
+                                  ),
 
-                              // Payment
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
+                                  // Payment
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        order.paymentMethodLabel,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? const Color(0xFFE2E8F0)
+                                              : const Color(0xFF334155),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        order.paymentStatusLabel,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: switch (order.paymentStatus
+                                              .trim()
+                                              .toLowerCase()) {
+                                            'prepaid' ||
+                                            'partially_paid' =>
+                                              const Color(0xFF10B981),
+                                            'failed' => const Color(0xFFEF4444),
+                                            _ => const Color(0xFFF59E0B),
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  // Date & Time
                                   Text(
-                                    _paymentMethodLabel(order.paymentMethod),
+                                    AppFormatters.formatOrderTimestamp(
+                                        order.createdAt),
                                     style: TextStyle(
                                       fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    _paymentStatusLabel(order.paymentStatus),
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: switch (order.paymentStatus.trim().toLowerCase()) {
-                                        'captured' || 'paid' => const Color(0xFF10B981),
-                                        'failed' || 'cancelled' || 'refunded' => const Color(0xFFEF4444),
-                                        _ => const Color(0xFFF59E0B),
-                                      },
+                                      color: isDark
+                                          ? const Color(0xFFCBD5E1)
+                                          : const Color(0xFF475569),
                                     ),
                                   ),
-                                ],
-                              ),
 
-                              // Date & Time
-                              Text(
-                                AppFormatters.formatOrderTimestamp(order.createdAt),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                                ),
-                              ),
+                                  // Status
+                                  _buildOrderStatus(order),
 
-                              // Status
-                              _buildOrderStatus(order),
-
-                              // Actions
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  TableActionButton.view(
-                                    tooltip: 'View Order Details',
-                                    onTap: () => _navigateToOrderDetails(context, order),
+                                  // Actions
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      TableActionButton.view(
+                                        tooltip: 'View Order Details',
+                                        onTap: () => _navigateToOrderDetails(
+                                            context, order),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ];
-                          }).toList(),
+                                ];
+                              }).toList(),
                             );
                           },
                         ),
@@ -1345,12 +1374,17 @@ class _OrdersViewState extends State<OrdersView> {
                         // ── Pagination Footer ─────────────────────────────────
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF0B0F0D).withValues(alpha: 0.4) : const Color(0xFFF8FAFC),
+                            color: isDark
+                                ? const Color(0xFF0B0F0D).withValues(alpha: 0.4)
+                                : const Color(0xFFF8FAFC),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
+                              color: isDark
+                                  ? const Color(0xFF222C27)
+                                  : const Color(0xFFE2E8F0),
                               width: 0.8,
                             ),
                           ),
@@ -1365,15 +1399,18 @@ class _OrdersViewState extends State<OrdersView> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
-                                    orderState.status == OrderStateStatus.loading
+                                    orderState.status ==
+                                            OrderStateStatus.loading
                                         ? 'Loading orders…'
                                         : totalItems == 0
-                                        ? 'No orders'
-                                        : 'Showing ${startIndex + 1}–$endIndex of $totalItems orders',
+                                            ? 'No orders'
+                                            : 'Showing ${startIndex + 1}–$endIndex of $totalItems orders',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF334155),
+                                      color: isDark
+                                          ? const Color(0xFFF1F5F9)
+                                          : const Color(0xFF334155),
                                     ),
                                   ),
                                   const SizedBox(width: 14),
@@ -1382,23 +1419,44 @@ class _OrdersViewState extends State<OrdersView> {
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF334155),
+                                      color: isDark
+                                          ? const Color(0xFFF1F5F9)
+                                          : const Color(0xFF334155),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
                                   DropdownButtonHideUnderline(
                                     child: DropdownButton<int>(
                                       value: orderState.limit,
-                                      dropdownColor: isDark ? const Color(0xFF141A17) : Colors.white,
+                                      dropdownColor: isDark
+                                          ? const Color(0xFF141A17)
+                                          : Colors.white,
                                       items: const [
-                                        DropdownMenuItem(value: 10, child: Text('10', style: TextStyle(fontSize: 12))),
-                                        DropdownMenuItem(value: 20, child: Text('20', style: TextStyle(fontSize: 12))),
-                                        DropdownMenuItem(value: 50, child: Text('50', style: TextStyle(fontSize: 12))),
-                                        DropdownMenuItem(value: 100, child: Text('100', style: TextStyle(fontSize: 12))),
+                                        DropdownMenuItem(
+                                            value: 10,
+                                            child: Text('10',
+                                                style:
+                                                    TextStyle(fontSize: 12))),
+                                        DropdownMenuItem(
+                                            value: 20,
+                                            child: Text('20',
+                                                style:
+                                                    TextStyle(fontSize: 12))),
+                                        DropdownMenuItem(
+                                            value: 50,
+                                            child: Text('50',
+                                                style:
+                                                    TextStyle(fontSize: 12))),
+                                        DropdownMenuItem(
+                                            value: 100,
+                                            child: Text('100',
+                                                style:
+                                                    TextStyle(fontSize: 12))),
                                       ],
                                       onChanged: (val) {
                                         if (val != null) {
-                                          context.read<OrderBloc>().add(LoadOrders(page: 1, limit: val));
+                                          context.read<OrderBloc>().add(
+                                              LoadOrders(page: 1, limit: val));
                                         }
                                       },
                                     ),
@@ -1411,28 +1469,38 @@ class _OrdersViewState extends State<OrdersView> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.first_page_rounded, size: 18),
+                                    icon: const Icon(Icons.first_page_rounded,
+                                        size: 18),
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+                                    constraints: const BoxConstraints.tightFor(
+                                        width: 26, height: 26),
                                     tooltip: 'First Page',
                                     onPressed: safeCurrentPage > 1
-                                        ? () => context.read<OrderBloc>().add(LoadOrders(page: 1))
+                                        ? () => context
+                                            .read<OrderBloc>()
+                                            .add(LoadOrders(page: 1))
                                         : null,
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                                    icon: const Icon(Icons.chevron_left_rounded,
+                                        size: 18),
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+                                    constraints: const BoxConstraints.tightFor(
+                                        width: 26, height: 26),
                                     tooltip: 'Previous Page',
                                     onPressed: safeCurrentPage > 1
-                                        ? () => context.read<OrderBloc>().add(LoadOrders(page: safeCurrentPage - 1))
+                                        ? () => context.read<OrderBloc>().add(
+                                            LoadOrders(
+                                                page: safeCurrentPage - 1))
                                         : null,
                                   ),
                                   const SizedBox(width: 4),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color: primaryColor.withValues(alpha: 0.12),
+                                      color:
+                                          primaryColor.withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
@@ -1446,21 +1514,30 @@ class _OrdersViewState extends State<OrdersView> {
                                   ),
                                   const SizedBox(width: 4),
                                   IconButton(
-                                    icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                                    icon: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18),
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+                                    constraints: const BoxConstraints.tightFor(
+                                        width: 26, height: 26),
                                     tooltip: 'Next Page',
                                     onPressed: safeCurrentPage < totalPages
-                                        ? () => context.read<OrderBloc>().add(LoadOrders(page: safeCurrentPage + 1))
+                                        ? () => context.read<OrderBloc>().add(
+                                            LoadOrders(
+                                                page: safeCurrentPage + 1))
                                         : null,
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.last_page_rounded, size: 18),
+                                    icon: const Icon(Icons.last_page_rounded,
+                                        size: 18),
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+                                    constraints: const BoxConstraints.tightFor(
+                                        width: 26, height: 26),
                                     tooltip: 'Last Page',
                                     onPressed: safeCurrentPage < totalPages
-                                        ? () => context.read<OrderBloc>().add(LoadOrders(page: totalPages))
+                                        ? () => context
+                                            .read<OrderBloc>()
+                                            .add(LoadOrders(page: totalPages))
                                         : null,
                                   ),
                                 ],

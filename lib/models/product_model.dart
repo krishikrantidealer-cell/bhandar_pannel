@@ -18,6 +18,7 @@ class ProductVariant {
   final double? height;
   final String? dimensionUnit;
   final double? pricePerBaseUnit;
+  final double? costPrice;
   final double? gstPercentage;
   final int displayOrder;
   final bool isDefault;
@@ -49,6 +50,7 @@ class ProductVariant {
     this.height,
     this.dimensionUnit,
     this.pricePerBaseUnit,
+    this.costPrice,
     this.gstPercentage,
     this.displayOrder = 0,
     this.isDefault = false,
@@ -69,7 +71,9 @@ class ProductVariant {
 
   factory ProductVariant.fromJson(Map<String, dynamic> json) {
     int parsedStock = 0;
-    final rawStock = json['inventoryQuantity'] ?? json['inventory_quantity'] ?? json['stock'];
+    final rawStock = json['inventoryQuantity'] ??
+        json['inventory_quantity'] ??
+        json['stock'];
     if (rawStock is num) {
       parsedStock = rawStock.toInt();
     } else if (rawStock != null) {
@@ -85,7 +89,10 @@ class ProductVariant {
     }
 
     double parsedMrp = parsedPrice;
-    final rawMrp = json['printedMrp'] ?? json['mrp'] ?? json['compareAtPrice'] ?? json['compare_at_price'];
+    final rawMrp = json['printedMrp'] ??
+        json['mrp'] ??
+        json['compareAtPrice'] ??
+        json['compare_at_price'];
     if (rawMrp is num) {
       parsedMrp = rawMrp.toDouble();
     } else if (rawMrp != null) {
@@ -94,7 +101,8 @@ class ProductVariant {
 
     return ProductVariant(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
-      title: (json['label'] ?? json['title'] ?? json['option'] ?? '').toString(),
+      title:
+          (json['label'] ?? json['title'] ?? json['option'] ?? '').toString(),
       price: parsedPrice,
       mrp: parsedMrp >= parsedPrice ? parsedMrp : parsedPrice,
       inventoryQuantity: parsedStock,
@@ -110,6 +118,7 @@ class ProductVariant {
       height: _doubleOrNull((json['dimensions'] as Map?)?['height']),
       dimensionUnit: (json['dimensions'] as Map?)?['unit']?.toString(),
       pricePerBaseUnit: _doubleOrNull(json['pricePerBaseUnit']),
+      costPrice: _doubleOrNull(json['costPrice']),
       gstPercentage: _doubleOrNull(json['gstPercentage']),
       displayOrder: _intOrNull(json['displayOrder']) ?? 0,
       isDefault: json['isDefault'] == true,
@@ -117,7 +126,8 @@ class ProductVariant {
       paymentMethod: json['paymentMethod']?.toString(),
       isPrepaidAllowed: json['isPrepaidAllowed'] as bool?,
       isPartialPaymentAllowed: json['isPartialPaymentAllowed'] as bool?,
-      minimumPartialPaymentPercentage: _doubleOrNull(json['minimumPartialPaymentPercentage']),
+      minimumPartialPaymentPercentage:
+          _doubleOrNull(json['minimumPartialPaymentPercentage']),
       codCharge: _doubleOrNull(json['codCharge']),
       freeShipping: json['freeShipping'] == true,
       shippingChargeOverride: _doubleOrNull(json['shippingChargeOverride']),
@@ -146,17 +156,20 @@ class ProductVariant {
         if (gstPercentage != null) 'gstPercentage': gstPercentage,
         'stock': inventoryQuantity,
         if (pricePerBaseUnit != null) 'pricePerBaseUnit': pricePerBaseUnit,
+        if (costPrice != null) 'costPrice': costPrice,
         'displayOrder': displayOrder,
         'isDefault': isDefault,
         'isActive': isActive,
         if (paymentMethod != null) 'paymentMethod': paymentMethod,
         if (isPrepaidAllowed != null) 'isPrepaidAllowed': isPrepaidAllowed,
-        if (isPartialPaymentAllowed != null) 'isPartialPaymentAllowed': isPartialPaymentAllowed,
+        if (isPartialPaymentAllowed != null)
+          'isPartialPaymentAllowed': isPartialPaymentAllowed,
         if (minimumPartialPaymentPercentage != null)
           'minimumPartialPaymentPercentage': minimumPartialPaymentPercentage,
         if (codCharge != null) 'codCharge': codCharge,
         'freeShipping': freeShipping,
-        if (shippingChargeOverride != null) 'shippingChargeOverride': shippingChargeOverride,
+        if (shippingChargeOverride != null)
+          'shippingChargeOverride': shippingChargeOverride,
         if (codChargeOverride != null) 'codChargeOverride': codChargeOverride,
       };
 }
@@ -258,12 +271,16 @@ class ProductModel {
   });
 
   String get vendor => brand;
-  String? get sku => variants.isNotEmpty && variants.first.sku != null && variants.first.sku!.isNotEmpty
+  String? get sku => variants.isNotEmpty &&
+          variants.first.sku != null &&
+          variants.first.sku!.isNotEmpty
       ? variants.first.sku
       : null;
-  String get optionTitle => variants.isNotEmpty ? variants.first.title : 'Default';
+  String get optionTitle =>
+      variants.isNotEmpty ? variants.first.title : 'Default';
   String get mainImage => images.isNotEmpty ? images.first : '';
-  double get discountPercent => mrp > price && mrp > 0 ? ((mrp - price) / mrp) * 100 : 0.0;
+  double get discountPercent =>
+      mrp > price && mrp > 0 ? ((mrp - price) / mrp) * 100 : 0.0;
   List<String> get collections => assignedCollections;
 
   /// Resolves all distinct Category models associated with this product
@@ -271,19 +288,26 @@ class ProductModel {
     final allIds = <String>[
       if (categoryId != null && categoryId!.isNotEmpty) categoryId!,
       ...categoryIds,
-      if (category.isNotEmpty && RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category)) category,
+      if (category.isNotEmpty &&
+          RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category))
+        category,
     ];
 
     final matched = <CategoryModel>[];
     for (final id in allIds) {
-      final found = categories.where((c) => c.id == id || c.slug == id).firstOrNull;
+      final found =
+          categories.where((c) => c.id == id || c.slug == id).firstOrNull;
       if (found != null && !matched.contains(found)) {
         matched.add(found);
       }
     }
 
-    if (matched.isEmpty && category.isNotEmpty && !RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category)) {
-      final foundByName = categories.where((c) => c.name.toLowerCase() == category.toLowerCase()).firstOrNull;
+    if (matched.isEmpty &&
+        category.isNotEmpty &&
+        !RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category)) {
+      final foundByName = categories
+          .where((c) => c.name.toLowerCase() == category.toLowerCase())
+          .firstOrNull;
       if (foundByName != null) matched.add(foundByName);
     }
     return matched;
@@ -294,7 +318,9 @@ class ProductModel {
     final cats = resolveAllCategories(categories);
     final names = cats.map((c) => c.name).toList();
     if (names.isEmpty) {
-      if (category.isNotEmpty && !RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category) && category != 'General') {
+      if (category.isNotEmpty &&
+          !RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category) &&
+          category != 'General') {
         names.add(category);
       } else {
         names.add('General');
@@ -324,7 +350,8 @@ class ProductModel {
       'organic fertilizers'
     ];
     for (final cat in matchedCats) {
-      if (topParents.contains(cat.slug.toLowerCase()) || topParents.contains(cat.name.toLowerCase())) {
+      if (topParents.contains(cat.slug.toLowerCase()) ||
+          topParents.contains(cat.name.toLowerCase())) {
         return cat;
       }
     }
@@ -336,7 +363,9 @@ class ProductModel {
   String resolveCategoryName(List<CategoryModel> categories) {
     final primary = resolvePrimaryCategory(categories);
     if (primary != null) return primary.name;
-    if (category.isNotEmpty && !RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category) && category != 'General') {
+    if (category.isNotEmpty &&
+        !RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(category) &&
+        category != 'General') {
       return category;
     }
     return 'General';
@@ -347,22 +376,33 @@ class ProductModel {
     final rawImages = json['productImages'] ?? json['images'];
     if (rawImages is List) {
       final ordered = [...rawImages.whereType<Map>()]..sort((a, b) =>
-          (_intOrNull(a['displayOrder']) ?? 0).compareTo(_intOrNull(b['displayOrder']) ?? 0));
+          (_intOrNull(a['displayOrder']) ?? 0)
+              .compareTo(_intOrNull(b['displayOrder']) ?? 0));
       for (var img in rawImages.where((item) => item is! Map)) {
         if (img is String) {
           if (img.isNotEmpty) imgList.add(img);
         }
       }
       for (final img in ordered) {
-        final url = img['originalObjectName'] ?? img['midObjectName'] ?? img['lowObjectName'] ??
-            img['original'] ?? img['medium'] ?? img['low'] ?? img['src'] ?? img['url'];
-        if (url != null && url.toString().isNotEmpty) imgList.add(url.toString());
+        final url = img['originalObjectName'] ??
+            img['midObjectName'] ??
+            img['lowObjectName'] ??
+            img['original'] ??
+            img['medium'] ??
+            img['low'] ??
+            img['src'] ??
+            img['url'];
+        if (url != null && url.toString().isNotEmpty)
+          imgList.add(url.toString());
       }
     } else if (json['image'] != null) {
       if (json['image'] is String && json['image'].toString().isNotEmpty) {
         imgList.add(json['image'].toString());
       } else if (json['image'] is Map) {
-        final url = json['image']['original'] ?? json['image']['medium'] ?? json['image']['src'] ?? json['image']['url'];
+        final url = json['image']['original'] ??
+            json['image']['medium'] ??
+            json['image']['src'] ??
+            json['image']['url'];
         if (url != null && url.toString().isNotEmpty) {
           imgList.add(url.toString());
         }
@@ -379,7 +419,9 @@ class ProductModel {
 
     double basePrice = 0.0;
     if (json['price'] != null) {
-      basePrice = (json['price'] is num) ? (json['price'] as num).toDouble() : double.tryParse(json['price'].toString()) ?? 0.0;
+      basePrice = (json['price'] is num)
+          ? (json['price'] as num).toDouble()
+          : double.tryParse(json['price'].toString()) ?? 0.0;
     } else if (varList.isNotEmpty) {
       basePrice = varList.first.price;
     }
@@ -387,7 +429,9 @@ class ProductModel {
     double baseMrp = basePrice;
     if (json['mrp'] != null || json['compareAtPrice'] != null) {
       final raw = json['mrp'] ?? json['compareAtPrice'];
-      baseMrp = (raw is num) ? raw.toDouble() : double.tryParse(raw.toString()) ?? basePrice;
+      baseMrp = (raw is num)
+          ? raw.toDouble()
+          : double.tryParse(raw.toString()) ?? basePrice;
     } else if (varList.isNotEmpty && varList.first.mrp > 0) {
       baseMrp = varList.first.mrp;
     }
@@ -408,8 +452,11 @@ class ProductModel {
 
     if (json['category'] != null) {
       if (json['category'] is Map) {
-        catName = json['category']['name']?.toString() ?? json['category']['title']?.toString() ?? 'General';
-        rawCatId = json['category']['_id']?.toString() ?? json['category']['id']?.toString();
+        catName = json['category']['name']?.toString() ??
+            json['category']['title']?.toString() ??
+            'General';
+        rawCatId = json['category']['_id']?.toString() ??
+            json['category']['id']?.toString();
       } else {
         catName = json['category'].toString();
       }
@@ -417,8 +464,12 @@ class ProductModel {
 
     if (json['categoryId'] != null) {
       if (json['categoryId'] is Map) {
-        catName = json['categoryId']['name']?.toString() ?? json['categoryId']['title']?.toString() ?? catName;
-        rawCatId = json['categoryId']['_id']?.toString() ?? json['categoryId']['id']?.toString() ?? rawCatId;
+        catName = json['categoryId']['name']?.toString() ??
+            json['categoryId']['title']?.toString() ??
+            catName;
+        rawCatId = json['categoryId']['_id']?.toString() ??
+            json['categoryId']['id']?.toString() ??
+            rawCatId;
       } else {
         rawCatId ??= json['categoryId'].toString();
         if (catName == 'General') catName = json['categoryId'].toString();
@@ -426,12 +477,15 @@ class ProductModel {
     }
 
     final List<String> catIdsList = [];
-    if (json['categoryIds'] != null && json['categoryIds'] is List && (json['categoryIds'] as List).isNotEmpty) {
+    if (json['categoryIds'] != null &&
+        json['categoryIds'] is List &&
+        (json['categoryIds'] as List).isNotEmpty) {
       for (final item in json['categoryIds'] as List) {
         if (item is Map) {
           final cid = item['_id'] ?? item['id'];
           if (cid != null) catIdsList.add(cid.toString());
-          catName = item['name']?.toString() ?? item['title']?.toString() ?? catName;
+          catName =
+              item['name']?.toString() ?? item['title']?.toString() ?? catName;
         } else if (item != null) {
           catIdsList.add(item.toString());
         }
@@ -441,7 +495,9 @@ class ProductModel {
       catIdsList.add(rawCatId);
     }
 
-    if (catName == 'General' && json['productType'] != null && json['productType'].toString().isNotEmpty) {
+    if (catName == 'General' &&
+        json['productType'] != null &&
+        json['productType'].toString().isNotEmpty) {
       catName = json['productType'].toString();
     }
 
@@ -455,7 +511,9 @@ class ProductModel {
     }
 
     final List<String> collectionList = [];
-    final rawCollections = json['assignedCollections'] ?? json['collections'] ?? json['assigned_collections'];
+    final rawCollections = json['assignedCollections'] ??
+        json['collections'] ??
+        json['assigned_collections'];
     if (rawCollections != null && rawCollections is List) {
       for (final c in rawCollections) {
         if (c != null && c.toString().isNotEmpty) {
@@ -465,7 +523,8 @@ class ProductModel {
     }
 
     final List<String> colIdsList = [];
-    final rawColIds = json['collectionIds'] ?? json['collection_ids'] ?? json['collectionId'];
+    final rawColIds =
+        json['collectionIds'] ?? json['collection_ids'] ?? json['collectionId'];
     if (rawColIds is List) {
       for (final c in rawColIds) {
         if (c != null && c.toString().isNotEmpty) colIdsList.add(c.toString());
@@ -475,10 +534,13 @@ class ProductModel {
     }
 
     final List<String> subColIdsList = [];
-    final rawSubColIds = json['subCollectionIds'] ?? json['sub_collection_ids'] ?? json['subCollectionId'];
+    final rawSubColIds = json['subCollectionIds'] ??
+        json['sub_collection_ids'] ??
+        json['subCollectionId'];
     if (rawSubColIds is List) {
       for (final s in rawSubColIds) {
-        if (s != null && s.toString().isNotEmpty) subColIdsList.add(s.toString());
+        if (s != null && s.toString().isNotEmpty)
+          subColIdsList.add(s.toString());
       }
     } else if (rawSubColIds != null && rawSubColIds.toString().isNotEmpty) {
       subColIdsList.add(rawSubColIds.toString());
@@ -490,23 +552,32 @@ class ProductModel {
         json['sub_category']?.toString();
 
     final pType = json['productType']?.toString();
-    if (resolvedSubCat == null && pType != null && pType.isNotEmpty && pType.toLowerCase() != catName.toLowerCase()) {
+    if (resolvedSubCat == null &&
+        pType != null &&
+        pType.isNotEmpty &&
+        pType.toLowerCase() != catName.toLowerCase()) {
       resolvedSubCat = pType;
     }
 
     final productStatus = (json['status']?.toString() ?? '').toLowerCase();
-    final activeStock = varList.where((variant) => variant.isActive).fold<int>(0, (sum, variant) => sum + variant.inventoryQuantity);
+    final activeStock = varList
+        .where((variant) => variant.isActive)
+        .fold<int>(0, (sum, variant) => sum + variant.inventoryQuantity);
 
     return ProductModel(
       id: (json['_id'] ?? json['id'] ?? json['handle'] ?? '').toString(),
       slug: (json['slug'] ?? json['handle'] ?? '').toString(),
       title: (json['title'] ?? json['name'] ?? 'Untitled Product').toString(),
-      description: json['description']?.toString() ?? json['bodyHtml']?.toString() ?? json['body_html']?.toString(),
+      description: json['description']?.toString() ??
+          json['bodyHtml']?.toString() ??
+          json['body_html']?.toString(),
       hsnCode: (json['hsnCode'] ?? '').toString(),
       technicalName: (json['technicalName'] ?? '').toString(),
       version: _intOrNull(json['version']),
       isDeleted: json['isDeleted'] == true,
-      deletedAt: json['deletedAt'] != null ? DateTime.tryParse(json['deletedAt'].toString()) : null,
+      deletedAt: json['deletedAt'] != null
+          ? DateTime.tryParse(json['deletedAt'].toString())
+          : null,
       category: catName,
       categoryId: rawCatId,
       categoryIds: catIdsList,
@@ -516,7 +587,8 @@ class ProductModel {
       assignedCollections: collectionList,
       collectionIds: colIdsList,
       subCollectionIds: subColIdsList,
-      brand: (json['brandName'] ?? json['vendor'] ?? json['brand'] ?? '').toString(),
+      brand: (json['brandName'] ?? json['vendor'] ?? json['brand'] ?? '')
+          .toString(),
       status: productStatus,
       buy1get1: json['buy1get1'] == true,
       images: imgList,
@@ -527,10 +599,18 @@ class ProductModel {
       inStock: activeStock > 0,
       isPublished: productStatus == 'active',
       isFeatured: json['isFeatured'] == true,
-      rating: (json['averageRating'] is num) ? (json['averageRating'] as num).toDouble() : 0,
-      reviewsCount: (json['totalReviews'] is num) ? (json['totalReviews'] as num).toInt() : 0,
-      createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null,
-      updatedAt: json['updatedAt'] != null ? DateTime.tryParse(json['updatedAt'].toString()) : null,
+      rating: (json['averageRating'] is num)
+          ? (json['averageRating'] as num).toDouble()
+          : 0,
+      reviewsCount: (json['totalReviews'] is num)
+          ? (json['totalReviews'] as num).toInt()
+          : 0,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())
+          : null,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'].toString())
+          : null,
     );
   }
 
@@ -541,16 +621,21 @@ class ProductModel {
         'hsnCode': hsnCode,
         'technicalName': technicalName,
         'status': status.toUpperCase(),
-        if (categoryId != null && categoryId!.isNotEmpty) 'categoryId': categoryId,
+        if (categoryId != null && categoryId!.isNotEmpty)
+          'categoryId': categoryId,
         'assignedCollections': assignedCollections,
         'tags': tags,
         'isFeatured': isFeatured,
-        'productImages': images.asMap().entries.map((entry) => {
-          'originalObjectName': entry.value,
-          'midObjectName': entry.value,
-          'lowObjectName': entry.value,
-          'displayOrder': entry.key,
-        }).toList(),
+        'productImages': images
+            .asMap()
+            .entries
+            .map((entry) => {
+                  'originalObjectName': entry.value,
+                  'midObjectName': entry.value,
+                  'lowObjectName': entry.value,
+                  'displayOrder': entry.key,
+                })
+            .toList(),
         'variants': variants.map((v) => v.toJson()).toList(),
       };
 

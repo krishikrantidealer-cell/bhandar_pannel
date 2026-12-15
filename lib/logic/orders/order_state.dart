@@ -8,6 +8,7 @@ class OrderState extends Equatable {
   final List<OrderModel> orders;
   final String searchQuery;
   final OrderStatus? statusFilter;
+  final String? displayStatusFilter;
   final String? errorMessage;
   final bool isRefreshing;
   final int page, limit, total, pages;
@@ -19,6 +20,7 @@ class OrderState extends Equatable {
     this.orders = const [],
     this.searchQuery = '',
     this.statusFilter,
+    this.displayStatusFilter,
     this.errorMessage,
     this.isRefreshing = false,
     this.page = 1,
@@ -36,6 +38,12 @@ class OrderState extends Equatable {
 
     if (statusFilter != null) {
       result = result.where((o) => o.status == statusFilter).toList();
+    }
+
+    if (displayStatusFilter != null && displayStatusFilter!.isNotEmpty) {
+      result = result
+          .where((o) => o.adminOrderStatus == displayStatusFilter)
+          .toList();
     }
 
     if (searchQuery.trim().isNotEmpty) {
@@ -99,6 +107,7 @@ class OrderState extends Equatable {
     List<OrderModel>? orders,
     String? searchQuery,
     OrderStatus? Function()? statusFilter,
+    String? Function()? displayStatusFilter,
     String? errorMessage,
     bool? isRefreshing,
     int? page,
@@ -115,6 +124,9 @@ class OrderState extends Equatable {
       orders: orders ?? this.orders,
       searchQuery: searchQuery ?? this.searchQuery,
       statusFilter: statusFilter != null ? statusFilter() : this.statusFilter,
+      displayStatusFilter: displayStatusFilter != null
+          ? displayStatusFilter()
+          : this.displayStatusFilter,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       isRefreshing: isRefreshing ?? this.isRefreshing,
       page: page ?? this.page,
@@ -132,6 +144,7 @@ class OrderState extends Equatable {
         orders,
         searchQuery,
         statusFilter,
+        displayStatusFilter,
         errorMessage,
         isRefreshing,
         page,

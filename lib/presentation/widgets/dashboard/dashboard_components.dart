@@ -6,8 +6,7 @@ import '../../../models/dashboard_stats.dart';
 
 String dashboardDate(DateTime? date) => date == null
     ? 'Unavailable'
-    : DateFormat('dd MMM, hh:mm a')
-        .format(AppFormatters.indiaTime(date));
+    : DateFormat('dd MMM, hh:mm a').format(AppFormatters.indiaTime(date));
 String dashboardLabel(String value) => value.isEmpty
     ? 'Unavailable'
     : value
@@ -18,9 +17,13 @@ String dashboardLabel(String value) => value.isEmpty
         .join(' ');
 Color dashboardStatusColor(String status) => switch (status.toUpperCase()) {
       'DELIVERED' || 'CAPTURED' => const Color(0xFF10B981),
-      'CONFIRMED' || 'SHIPPED' || 'AUTHORIZED' => const Color(0xFF3B82F6),
-      'FAILED' || 'CANCELLED' => const Color(0xFFEF4444),
-      'REFUNDED' => const Color(0xFF8B5CF6),
+      'PROCESSING' ||
+      'SHIPPED' ||
+      'OUT_FOR_DELIVERY' ||
+      'AUTHORIZED' =>
+        const Color(0xFF3B82F6),
+      'CANCELLED' => const Color(0xFFEF4444),
+      'RTO' => const Color(0xFF8B5CF6),
       _ => const Color(0xFFF59E0B),
     };
 
@@ -31,21 +34,21 @@ class DashboardPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-              color: isDark
-                  ? const Color(0xFF222C27)
-                  : Theme.of(context).dividerColor.withValues(alpha: .16)),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? .22 : .025),
-                blurRadius: 20,
-                offset: const Offset(0, 5))
-          ]),
-      child: Material(type: MaterialType.transparency, child: child));
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+                color: isDark
+                    ? const Color(0xFF222C27)
+                    : Theme.of(context).dividerColor.withValues(alpha: .16)),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? .22 : .025),
+                  blurRadius: 20,
+                  offset: const Offset(0, 5))
+            ]),
+        child: Material(type: MaterialType.transparency, child: child));
   }
 }
 
@@ -127,8 +130,8 @@ class _DashboardMetricState extends State<DashboardMetric> {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(
-                      alpha: active ? (isDark ? .26 : .08) : .03),
+                  color: Colors.black
+                      .withValues(alpha: active ? (isDark ? .26 : .08) : .03),
                   blurRadius: active ? 14 : 8,
                   offset: Offset(0, active ? 4 : 2),
                 ),
@@ -325,7 +328,9 @@ class DashboardOrdersTable extends StatelessWidget {
                                 ? 'Customer name unavailable'
                                 : o.customerName),
                             Text(o.customerPhone),
-                            if (attention) Text(dashboardLabel(o.attentionReason), style: const TextStyle(fontSize: 12)),
+                            if (attention)
+                              Text(dashboardLabel(o.attentionReason),
+                                  style: const TextStyle(fontSize: 12)),
                             Text(
                                 'Fulfillment: ${o.fulfillmentStatuses.isEmpty ? 'Not created' : o.fulfillmentStatuses.map(dashboardLabel).join(' / ')}',
                                 style: const TextStyle(fontSize: 12)),
@@ -360,7 +365,10 @@ class DashboardOrdersTable extends StatelessWidget {
       4: const FlexColumnWidth(1.3),
       5: const FlexColumnWidth(1.4),
       if (attention) 6: const FlexColumnWidth(1.4),
-      if (attention) 7: const FixedColumnWidth(52) else 6: const FixedColumnWidth(52),
+      if (attention)
+        7: const FixedColumnWidth(52)
+      else
+        6: const FixedColumnWidth(52),
     };
 
     final headers = [
@@ -383,19 +391,21 @@ class DashboardOrdersTable extends StatelessWidget {
         builder: (context, c) => SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: ConstrainedBox(
-                constraints:
-                    BoxConstraints(minWidth: c.maxWidth, maxWidth: c.maxWidth < 760 ? 760 : c.maxWidth),
+                constraints: BoxConstraints(
+                    minWidth: c.maxWidth,
+                    maxWidth: c.maxWidth < 760 ? 760 : c.maxWidth),
                 child: Table(
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   columnWidths: colWidths,
                   children: [
                     TableRow(
                         decoration: BoxDecoration(
-                            border: Border(
-                                bottom: BorderSide(color: borderColor))),
+                            border:
+                                Border(bottom: BorderSide(color: borderColor))),
                         children: headers
                             .map((h) => Padding(
-                                padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
+                                padding:
+                                    const EdgeInsets.fromLTRB(10, 6, 10, 12),
                                 child: Text(h,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -454,7 +464,8 @@ class DashboardOrdersTable extends StatelessWidget {
                               TableRowInkWell(
                                   onTap: () => _open(context, o),
                                   child: cell(Text(
-                                      AppFormatters.formatCurrency(o.totalAmount),
+                                      AppFormatters.formatCurrency(
+                                          o.totalAmount),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -638,7 +649,8 @@ class DashboardTopProductsTable extends StatelessWidget {
                   children: [
                     TableRowInkWell(
                       onTap: () => _open(context, p),
-                      child: cell(_ProductThumb(imageUrl: p.imageUrl, rank: rank)),
+                      child:
+                          cell(_ProductThumb(imageUrl: p.imageUrl, rank: rank)),
                     ),
                     TableRowInkWell(
                       onTap: () => _open(context, p),
@@ -681,7 +693,10 @@ class DashboardTopProductsTable extends StatelessWidget {
                     TableRowInkWell(
                       onTap: () => _open(context, p),
                       child: cell(p.price > 0
-                          ? Row(
+                          ? FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
@@ -704,7 +719,7 @@ class DashboardTopProductsTable extends StatelessWidget {
                                   ),
                                 ],
                               ],
-                            )
+                            ))
                           : Text(
                               AppFormatters.formatCurrency(p.merchandiseValue),
                               style: const TextStyle(
@@ -751,7 +766,8 @@ class DashboardTopProductsTable extends StatelessWidget {
                               ],
                             )
                           : Text('—',
-                              style: TextStyle(color: scheme.onSurfaceVariant))),
+                              style:
+                                  TextStyle(color: scheme.onSurfaceVariant))),
                     ),
                     TableRowInkWell(
                       onTap: () => _open(context, p),

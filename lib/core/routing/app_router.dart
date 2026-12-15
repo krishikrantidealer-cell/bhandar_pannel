@@ -228,6 +228,7 @@ class AppRouter {
                   child: OrderDetailsView(
                     orderId: orderId,
                     initialOrder: orderExtra,
+                    refreshSignals: authBloc.resourceChangedStream,
                   ),
                 );
               },

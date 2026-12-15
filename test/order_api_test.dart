@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:bhandar_pannel/core/network/api_client.dart';
+import 'package:bhandar_pannel/models/order_model.dart';
 import 'package:bhandar_pannel/services/bhandar_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -55,48 +56,21 @@ void main() {
     expect(page.orders.single.id, orderId);
   });
 
-  test(
-      'reads detail and allows only fulfillment and notes through generic order actions',
-      () async {
+  test('reads detail and uses the dedicated full-order cancellation API', () async {
     final calls = <String>[];
-    const itemIds = ['ORD-QA-42-001'];
-    const payloads = {
-      'fulfillments': {
-        'action': 'DISPATCH',
-        'itemOrderIds': itemIds,
-        'shipment': {'carrier': 'Test carrier', 'trackingNumber': 'QA-42'},
-      },
-      'notes': {'notes': 'Internal only'},
-    };
     final api = BhandarApiService(
         apiClient: ApiClient(
       baseUrl: 'http://localhost:8080',
       httpClient: MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
-        if (request.method != 'GET') {
-          expect(jsonDecode(request.body),
-              payloads[request.url.pathSegments.last]);
-        }
-        return http.Response(
-            jsonEncode({
-              'order': {...fixture, 'notes': 'Internal only'}
-            }),
-            200);
+        if (request.method == 'POST') expect(jsonDecode(request.body), {});
+        return http.Response(jsonEncode({
+          'data': {...fixture, 'overallStatus': request.method == 'GET' ? 'CONFIRMED' : 'CANCELLED'}
+        }), 200);
       }),
     ));
-    expect((await api.getOrder(orderId)).notes, 'Internal only');
-    for (final entry in payloads.entries) {
-      expect((await api.performOrderAction(orderId, entry.key, entry.value)).id,
-          orderId);
-    }
-    expect(calls, [
-      'GET /api/orders/$orderId',
-      'POST /api/orders/$orderId/fulfillments',
-      'PATCH /api/orders/$orderId/notes',
-    ]);
-    for (final unsupported in ['status', 'cancel', 'returns', 'refunds']) {
-      await expectLater(api.performOrderAction(orderId, unsupported, {}),
-          throwsArgumentError);
-    }
+    expect((await api.getOrder(orderId)).orderNumber, fixture['orderNumber']);
+    expect((await api.cancelOrder(orderId)).status, OrderStatus.cancelled);
+    expect(calls, ['GET /api/orders/$orderId', 'POST /api/orders/$orderId/cancel']);
   });
 }

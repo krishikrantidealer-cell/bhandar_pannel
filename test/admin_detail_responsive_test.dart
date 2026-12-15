@@ -29,15 +29,6 @@ void main() {
     'createdAt': '2026-12-01T06:00:00Z',
     'items': [],
   };
-  const warehouseMessage =
-      'Configure the Velocity warehouse ID and pickup location before booking';
-  const failedShipment = {
-    'operationId': 'failed-booking',
-    'provider': 'VELOCITY',
-    'bookingState': 'FAILED',
-    'lastErrorCode': 'VELOCITY_WAREHOUSE_REQUIRED',
-    'lastErrorMessage': warehouseMessage,
-  };
   test('order refresh keeps rows and a newer search clears stale totals',
       () async {
     final refresh = Completer<http.Response>();
@@ -235,10 +226,21 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
+        var cancellations = 0;
         final api = BhandarApiService(
             apiClient: ApiClient(
           baseUrl: 'http://localhost',
           httpClient: MockClient((request) async {
+            if (request.url.path == '/api/orders/$orderId/cancel') {
+              expect(request.method, 'POST');
+              cancellations++;
+              return http.Response(
+                  jsonEncode({
+                    'success': true,
+                    'data': {...order, 'overallStatus': 'CANCELLED'}
+                  }),
+                  200);
+            }
             final data = switch (request.url.path) {
               '/api/customers/$customerId' => {
                   'data': {
@@ -262,10 +264,45 @@ void main() {
                   'total': 1,
                   'pages': 1
                 },
-              '/api/orders/$orderId' => {'order': order},
-              '/api/orders/$orderId/cases' => {'data': <String, dynamic>{}},
+              '/api/orders/$orderId' => {
+                  'order': {
+                    ...order,
+                    'financialSummary': {'currentOrderTotal': 500},
+                    'items': [
+                      {
+                        'itemOrderId': 'test-item',
+                        'itemStatus': 'CONFIRMED',
+                        'quantity': 1,
+                        'unitCostPrice': 200,
+                      },
+                    ],
+                  },
+                },
+              '/api/orders/$orderId/shipments/charges' => {
+                  'data': {
+                    'shipments': [
+                      {
+                        'awbCode': 'test-awb',
+                        'charges': [
+                          {
+                            'eventType': 'shipment_debit',
+                            'transactionType': 'debit',
+                            'amountWithGst': 120.78,
+                          },
+                          {
+                            'eventType': 'shipment_cod_debit',
+                            'transactionType': 'debit',
+                            'amountWithGst': 33.98,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
               '/api/orders/$orderId/shipments' => {
                   'data': {
+                    'canCancelOrder': width == 768 && cancellations == 0,
+                    'velocityDispatchStatus': 'SUBMITTED',
                     'operations': [
                       if (width != 768)
                         {
@@ -274,7 +311,6 @@ void main() {
                           'bookingState': width == 320 ? 'CANCELLED' : 'BOOKED',
                           'awbCode': 'test-awb',
                         },
-                      failedShipment,
                     ],
                   },
                 },
@@ -327,25 +363,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         if (view == 'Order details') {
-          final history = find.text('Earlier booking failures');
-          final activeWarning =
-              find.textContaining('Provider Note (VELOCITY_WAREHOUSE_REQUIRED)');
+          expect(find.text('Book Shipment'), findsNothing);
+          expect(find.text('Cancel Shipment'), findsNothing);
+          expect(find.textContaining('Offline Cases'), findsNothing);
           if (width == 768) {
-            expect(history, findsNothing);
-            expect(activeWarning, findsOneWidget);
-            expect(find.text('Reconcile'), findsNothing);
-          } else {
-            expect(activeWarning, findsNothing);
-            expect(history, findsOneWidget);
-            expect(find.text(warehouseMessage), findsNothing);
-            await tester.ensureVisible(history);
-            await tester.tap(history);
+            final cancel = find.text('Cancel Order');
+            expect(cancel, findsOneWidget);
+            await tester.ensureVisible(cancel);
+            await tester.tap(cancel);
             await tester.pumpAndSettle();
-            expect(find.text(warehouseMessage), findsOneWidget);
-            expect(find.text('Reconcile'), findsOneWidget);
-            expect(tester.takeException(), isNull);
+            expect(find.textContaining('only before it is shipped'),
+                findsOneWidget);
+            await tester.tap(find.text('Cancel order'));
+            await tester.pumpAndSettle();
+            expect(cancellations, 1);
+            expect(find.text('Cancel Order'), findsNothing);
+          } else {
+            expect(find.text('Cancel Order'), findsNothing);
+            expect(find.text('Carrier shipping'), findsOneWidget);
+            expect(find.text('Carrier COD fee'), findsOneWidget);
+            expect(find.text('₹145.24 (29.0%)'), findsOneWidget);
           }
         }
+
         if (view == 'Order queue' && width == 320) {
           expect(find.textContaining('Payment:'), findsOneWidget);
           expect(find.text('01 Dec 2026, 11:30 AM IST'), findsOneWidget);

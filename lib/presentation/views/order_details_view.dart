@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,14 +16,20 @@ import '../widgets/image_preview.dart';
 class OrderDetailsView extends StatelessWidget {
   final String orderId;
   final OrderModel? initialOrder;
+  final Stream<String>? refreshSignals;
 
-  const OrderDetailsView({super.key, required this.orderId, this.initialOrder});
+  const OrderDetailsView(
+      {super.key,
+      required this.orderId,
+      this.initialOrder,
+      this.refreshSignals});
 
   @override
   Widget build(BuildContext context) => BlocProvider(
         key: ValueKey(orderId),
         create: (context) => OrderDetailCubit(
-            context.read<OrderBloc>().repository, orderId, initialOrder)
+            context.read<OrderBloc>().repository, orderId, initialOrder,
+            refreshSignals: refreshSignals)
           ..load(),
         child: _OrderDetailsScreen(orderId: orderId),
       );
@@ -47,56 +51,12 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
   bool _saving = false;
   String? _actionError;
   String? get _detailError => _actionError ?? _orderDetail.state.order.error;
-  bool get _loadingCases => _orderDetail.state.cases.loading;
   bool get _loadingShipments => _orderDetail.state.shipments.loading;
   Map<String, dynamic> get _shipmentsData => _orderDetail.state.shipments.data;
-  List<Map<String, dynamic>> get _cases => _caseRows('cases');
-  List<Map<String, dynamic>> get _manualRefunds => _caseRows('manualRefunds');
-  List<Map<String, dynamic>> _caseRows(String key) =>
-      ((_orderDetail.state.cases.data[key] as List?) ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-  Map<String, dynamic> get _caseOrderSummary {
-    final order = _orderDetail.state.cases.data['order'];
-    return order is Map ? Map<String, dynamic>.from(order) : const {};
-  }
 
   Future<void> _loadDetail() {
     setState(() => _actionError = null);
     return _orderDetail.load();
-  }
-
-  Future<void> _submitOrderAction(
-    OrderModel order,
-    String operation,
-    Map<String, dynamic> body,
-  ) async {
-    if (_saving) return;
-    final bloc = context.read<OrderBloc>();
-    setState(() {
-      _saving = true;
-      _actionError = null;
-    });
-    try {
-      final updated =
-          await bloc.repository.performOrderAction(order.id, operation, body);
-      if (!bloc.isClosed) bloc.add(const LoadOrders(refresh: true));
-      if (mounted) {
-        await _orderDetail.applyOrder(updated);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Order updated successfully.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) setState(() => _actionError = error.toString());
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   void _copyToClipboard(String text, String label) {
@@ -134,12 +94,9 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
 
   Color _paymentStatusColor(String status) {
     switch (status.toLowerCase()) {
-      case 'captured':
+      case 'prepaid':
+      case 'partially_paid':
         return const Color(0xFF10B981);
-      case 'authorized':
-        return const Color(0xFF3B82F6);
-      case 'refunded':
-        return const Color(0xFF8B5CF6);
       case 'failed':
         return const Color(0xFFEF4444);
       default:
@@ -262,7 +219,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
             return LayoutBuilder(
               builder: (context, constraints) {
                 final maxW = constraints.maxWidth;
-                final isCompact = maxW < 760;
+                final isCompact = maxW < 900;
                 final stackTwoCol = maxW < 960;
 
                 return SingleChildScrollView(
@@ -441,15 +398,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                       ),
 
                       const SizedBox(height: 16),
-
-                      // Offline Cases, Collections & Manual Refund Ledger
-                      _buildOfflineCasesAndLedgerCard(
-                        context,
-                        order,
-                        isDark,
-                        themeState,
-                        primaryColor,
-                      ),
                     ],
                   ),
                 );
@@ -519,31 +467,18 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
     );
 
     final cancellable = _verifiedDetail &&
-        !_loadingCases &&
         !_loadingShipments &&
-        _orderDetail.state.cases.error == null &&
         _orderDetail.state.shipments.error == null &&
-        const {OrderStatus.notConfirmed, OrderStatus.confirmed}.contains(order.status) &&
-        order.items.isNotEmpty &&
-        order.items.every((item) => const {'PENDING', 'CONFIRMED'}
-            .contains(item.itemStatus.toUpperCase())) &&
-        _shipmentsData['operations'] is List &&
-        (_shipmentsData['operations'] as List).every((operation) =>
-            operation is Map && operation['bookingState'] == 'CANCELLED') &&
-        order.fulfillments.every((entry) {
-          final shipments = entry['shipments'];
-          return shipments == null ||
-              (shipments is List &&
-                  shipments.every((shipment) =>
-                      shipment is Map && shipment['status'] == 'CANCELLED'));
-        });
+        _shipmentsData['canCancelOrder'] == true &&
+        order.status != OrderStatus.cancelled;
     final actions = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         if (cancellable)
           OutlinedButton.icon(
-            onPressed: _saving ? null : () => _cancelOrderWithoutActiveShipment(order),
+            onPressed:
+                _saving ? null : () => _cancelOrderWithoutActiveShipment(order),
             icon: const Icon(Icons.cancel_outlined, size: 16),
             label: const Text('Cancel Order'),
           ),
@@ -678,7 +613,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                         ),
                         _buildStatusBadge(
                           order.status,
-                          label: 'Order: ${order.status.label}',
+                          label: 'Order: ${order.adminOrderStatusLabel}',
                         ),
                         if (order.courierStatus == 'CANCELLED')
                           _buildStatusBadge(
@@ -687,8 +622,8 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                           ),
                         _buildPill(
                           order.paymentStatus.isNotEmpty
-                              ? 'Payment: ${order.paymentStatus.toUpperCase()}'
-                              : 'Payment: CREATED',
+                              ? 'Payment: ${order.paymentStatusLabel}'
+                              : 'Payment: Pending',
                           payStatusColor,
                         ),
                       ],
@@ -726,7 +661,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                 icon: Icons.payments_outlined,
                 label: 'PAYMENT METHOD',
                 value: order.paymentMethod.isNotEmpty
-                    ? order.paymentMethod.toUpperCase()
+                    ? order.paymentMethodLabel
                     : '—',
                 isDark: isDark,
               ),
@@ -881,7 +816,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
         isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0);
     final wellColor =
         isDark ? const Color(0xFF0B0F0D) : const Color(0xFFF8FAFC);
-    final canOperate = _verifiedDetail && !_saving && !_loadingDetail;
 
     return _buildSectionCard(
       title: 'Customer & Notes',
@@ -1052,17 +986,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
                 ),
-              ),
-              TextButton.icon(
-                onPressed: canOperate ? () => _editNotes(order) : null,
-                style: TextButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 13),
-                label: const Text('Edit', style: TextStyle(fontSize: 11.5)),
               ),
             ],
           ),
@@ -1300,16 +1223,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
   ) {
     final borderColor =
         isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0);
-    final canOperate = _verifiedDetail && !_saving && !_loadingDetail;
-    final pendingItems =
-        order.items.where((i) => i.itemStatus == 'PENDING').toList();
-    final dispatchedItems =
-        order.items.where((i) => i.itemStatus == 'DISPATCHED').toList();
-    final canConfirmAll = canOperate &&
-        pendingItems.isNotEmpty &&
-        order.inventoryReservationStatus != 'reserved';
-    final canDeliverAll = canOperate && dispatchedItems.isNotEmpty;
-
     return _buildSectionCard(
       title: 'Items Summary (${order.items.length})',
       icon: Icons.inventory_2_outlined,
@@ -1321,52 +1234,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (canConfirmAll)
-            ElevatedButton.icon(
-              onPressed: () => _confirmBulkOperation(
-                order,
-                'CONFIRM',
-                pendingItems,
-                title: 'Confirm Pending Items',
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF3B82F6),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              icon: const Icon(Icons.check_circle_outline_rounded, size: 14),
-              label:
-                  const Text('Confirm All', style: TextStyle(fontSize: 11.5)),
-            ),
-          if (canDeliverAll)
-            ElevatedButton.icon(
-              onPressed: () => _confirmBulkOperation(
-                order,
-                'DELIVER',
-                dispatchedItems,
-                title: 'Mark Items Delivered',
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF10B981),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              icon: const Icon(Icons.done_all_rounded, size: 14),
-              label: const Text('Mark Delivered',
-                  style: TextStyle(fontSize: 11.5)),
-            ),
           _buildPill(
             '${order.items.fold<int>(0, (sum, i) => sum + i.quantity)} Total Units',
             const Color(0xFF10B981),
@@ -1486,7 +1353,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                         final idx = entry.key;
                         final item = entry.value;
                         final statusColor = _itemStatusColor(item.itemStatus);
-                        final actions = _availableActions(order, item);
 
                         return Container(
                           padding: const EdgeInsets.symmetric(
@@ -1692,30 +1558,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                                   ),
                                 ),
                               ),
-                              SizedBox(
-                                width: 44,
-                                child: item.itemOrderId.isEmpty
-                                    ? const SizedBox.shrink()
-                                    : PopupMenuButton<String>(
-                                        enabled:
-                                            canOperate && actions.isNotEmpty,
-                                        tooltip: 'Actions for ${item.title}',
-                                        onSelected: (action) =>
-                                            _confirmItemOperation(
-                                          order,
-                                          item,
-                                          action,
-                                        ),
-                                        itemBuilder: (_) => actions.entries
-                                            .map(
-                                              (choice) => PopupMenuItem(
-                                                value: choice.key,
-                                                child: Text(choice.value),
-                                              ),
-                                            )
-                                            .toList(),
-                                      ),
-                              ),
                             ],
                           ),
                         );
@@ -1774,7 +1616,33 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
     final paidRatio = order.totalAmount > 0
         ? (onlinePaid / order.totalAmount).clamp(0.0, 1.0)
         : 0.0;
-
+    final productCostKnown =
+        order.items.every((item) => item.unitCostPrice != null);
+    final productCost = order.items.fold<double>(
+      0,
+      (sum, item) => sum + (item.unitCostPrice ?? 0) * item.quantity,
+    );
+    final chargeShipments =
+        _orderDetail.state.shipmentCharges.data['shipments'] as List? ??
+            const [];
+    double chargeFor(String eventType) => chargeShipments
+        .whereType<Map>()
+        .expand((shipment) => (shipment['charges'] as List? ?? const []))
+        .whereType<Map>()
+        .where((charge) => charge['eventType'] == eventType)
+        .fold<double>(
+          0,
+          (sum, charge) =>
+              sum + ((charge['amountWithGst'] as num?)?.toDouble() ?? 0),
+        );
+    final carrierShipping = chargeFor('shipment_debit');
+    final carrierCodFee = chargeFor('shipment_cod_debit');
+    final courierCost = chargeShipments.isNotEmpty
+        ? carrierShipping + carrierCodFee
+        : order.providerDeliveryCost;
+    final grossProfit = order.totalAmount - productCost - courierCost;
+    final profitMargin =
+        order.totalAmount > 0 ? grossProfit / order.totalAmount * 100 : 0.0;
     return _buildSectionCard(
       title: 'Financial & Payment Summary',
       icon: Icons.payments_outlined,
@@ -1846,6 +1714,21 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
               color: const Color(0xFF64748B),
             ),
           ],
+          if (chargeShipments.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _buildSummaryRow(
+              'Carrier shipping',
+              AppFormatters.formatCurrency(carrierShipping),
+              isDark,
+              color: const Color(0xFF64748B),
+            ),
+            _buildSummaryRow(
+              'Carrier COD fee',
+              AppFormatters.formatCurrency(carrierCodFee),
+              isDark,
+              color: const Color(0xFF64748B),
+            ),
+          ],
           if (order.codCharges > 0) ...[
             const SizedBox(height: 8),
             _buildSummaryRow(
@@ -1863,15 +1746,32 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
               color: const Color(0xFF64748B),
             ),
           ],
-          if (order.manualRefundTotal > 0) ...[
-            const SizedBox(height: 8),
-            _buildSummaryRow(
-              'Manual Bank Refund Total',
-              '-${AppFormatters.formatCurrency(order.manualRefundTotal)}',
-              isDark,
-              color: const Color(0xFF8B5CF6),
-            ),
-          ],
+          const SizedBox(height: 12),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          _buildSummaryRow(
+            'Product Cost',
+            productCostKnown
+                ? AppFormatters.formatCurrency(productCost)
+                : 'Cost not set for every item',
+            isDark,
+          ),
+          _buildSummaryRow(
+            'Gross Profit',
+            productCostKnown
+                ? '${AppFormatters.formatCurrency(grossProfit)} (${profitMargin.toStringAsFixed(1)}%)'
+                : 'Unavailable',
+            isDark,
+            color: const Color(0xFF10B981),
+          ),
+          _buildSummaryRow(
+            'Profit Margin',
+            productCostKnown
+                ? '${profitMargin.toStringAsFixed(1)}%'
+                : 'Unavailable',
+            isDark,
+            color: const Color(0xFF10B981),
+          ),
           if (order.cancelledAmount > 0) ...[
             _buildSummaryRow(
               'Original order total',
@@ -1884,15 +1784,6 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
               '-${AppFormatters.formatCurrency(order.cancelledAmount)}',
               isDark,
               color: const Color(0xFFEF4444),
-            ),
-          ],
-          if (order.refundedTotal > 0) ...[
-            const SizedBox(height: 8),
-            _buildSummaryRow(
-              'Refunded Total',
-              '-${AppFormatters.formatCurrency(order.refundedTotal)}',
-              isDark,
-              color: const Color(0xFF8B5CF6),
             ),
           ],
           const Padding(
@@ -1918,26 +1809,26 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                           fontSize: 14, fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      'Via ${order.paymentMethod} · Status: ${order.paymentStatus}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B),
+                      'Via ${order.paymentMethodLabel} · Status: ${order.paymentStatusLabel}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              Text(
-                AppFormatters.formatCurrency(order.totalAmount),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF10B981),
+                  ],
                 ),
-              ),
-            ],
-          ),
+                Text(
+                  AppFormatters.formatCurrency(order.totalAmount),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF10B981),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (onlinePaid > 0 || dueBalance > 0) ...[
             const SizedBox(height: 14),
@@ -2059,10 +1950,7 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   children: [
-                    _buildPill(
-                      (tx['status'] ?? '').toString().toUpperCase(),
-                      _paymentStatusColor((tx['status'] ?? '').toString()),
-                    ),
+                    _buildPill('Payment attempt', const Color(0xFF3B82F6)),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -2095,59 +1983,33 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
                 ),
               ),
           ],
-          if (order.refunds.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'REFUNDS',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                color: Color(0xFF94A3B8),
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (final refund in order.refunds)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    _buildPill(
-                      (refund['status'] ?? '').toString().toUpperCase(),
-                      const Color(0xFF8B5CF6),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        (refund['reason'] ?? 'Refund').toString(),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: isDark
-                              ? const Color(0xFFCBD5E1)
-                              : const Color(0xFF475569),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Text(
-                      AppFormatters.formatCurrency(
-                        (refund['amount'] as num?)?.toDouble() ?? 0,
-                      ),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF8B5CF6),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
         ],
       ),
     );
   }
 
+  Widget _buildSummaryRow(String label, String value, bool isDark,
+          {Color? color}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)))),
+            const SizedBox(width: 12),
+            Flexible(
+                child: Text(value,
+                    textAlign: TextAlign.right,
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, color: color))),
+          ],
+        ),
+      );
   Widget _buildTimelineCard(
     BuildContext context,
     OrderModel order,
@@ -2281,1498 +2143,38 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
     );
   }
 
-  Map<String, String> _availableActions(OrderModel order, OrderItem item) => {
-        if (item.itemStatus == 'PENDING' &&
-            order.inventoryReservationStatus != 'reserved')
-          'CONFIRM': 'Confirm item',
-        if (item.itemStatus == 'DISPATCHED')
-          'DELIVER': 'Mark fulfillment delivered',
-      };
-
-  Future<void> _editNotes(OrderModel order) async {
-    var notes = order.notes;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Edit internal notes'),
-        content: TextFormField(
-          initialValue: notes,
-          maxLength: 2000,
-          maxLines: 5,
-          onChanged: (value) => notes = value,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, notes),
-            child: const Text('Save notes'),
-          ),
-        ],
-      ),
-    );
-    if (mounted && value != null) {
-      await _submitOrderAction(order, 'notes', {'notes': value});
-    }
-  }
-
-  Future<void> _confirmBulkOperation(
-    OrderModel order,
-    String action,
-    List<OrderItem> items, {
-    required String title,
-  }) async {
-    if (items.isEmpty) return;
-    final ids =
-        items.map((e) => e.itemOrderId).where((id) => id.isNotEmpty).toList();
-    if (ids.isEmpty) return;
-    String reason = '';
+  Future<void> _cancelOrderWithoutActiveShipment(OrderModel order) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final entry in items)
-                  Text('${entry.quantity} × ${entry.title}'),
-                if (action == 'CANCEL') ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    maxLength: 1000,
-                    decoration:
-                        const InputDecoration(labelText: 'Reason (optional)'),
-                    onChanged: (value) => reason = value,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+        title: const Text('Cancel this order?'),
+        content: const Text(
+            'This order can be cancelled only while it is still in Velocity’s New queue. If it has no AWB, cancel it from the order menu in Velocity’s New tab; do not choose Ship. Bhandar should update from Velocity’s webhook. If it does not, use Cancel Order here again to reconcile the order.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Back'),
-          ),
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Keep order')),
           FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(title),
-          ),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Cancel order')),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final operation = action == 'CANCEL' ? 'cancel' : 'fulfillments';
-    await _submitOrderAction(order, operation, {
-      'itemOrderIds': ids,
-      if (operation == 'fulfillments') 'action': action,
-      if (reason.trim().isNotEmpty) 'reason': reason.trim(),
-    });
-  }
-
-  Future<void> _confirmItemOperation(
-    OrderModel order,
-    OrderItem item,
-    String action,
-  ) async {
-    final title = _availableActions(order, item)[action];
-    if (title == null) return;
-    final group = action == 'DELIVER'
-        ? order.fulfillments
-            .where((entry) =>
-                entry['status'] == 'DISPATCHED' &&
-                (entry['itemOrderIds'] as List?)?.contains(item.itemOrderId) ==
-                    true)
-            .firstOrNull
-        : null;
-    final ids = group == null
-        ? [item.itemOrderId]
-        : order.items
-            .where((entry) =>
-                (group['itemOrderIds'] as List).contains(entry.itemOrderId) &&
-                entry.itemStatus == 'DISPATCHED')
-            .map((entry) => entry.itemOrderId)
-            .toList();
-    String reason = '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final entry in order.items
-                    .where((entry) => ids.contains(entry.itemOrderId)))
-                  Text('${entry.quantity} × ${entry.title}'),
-                if (action == 'REFUND')
-                  const Text(
-                    'This records an approved manual bank-transfer refund in the offline refund ledger (no Razorpay refund API call is made).',
-                  ),
-                if (!['CONFIRM', 'DELIVER'].contains(action))
-                  TextField(
-                    maxLength: 1000,
-                    decoration:
-                        const InputDecoration(labelText: 'Reason (optional)'),
-                    onChanged: (value) => reason = value,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(title),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final operation = switch (action) {
-      'CONFIRM' || 'DELIVER' => 'fulfillments',
-      'CANCEL' => 'cancel',
-      'REFUND' => 'refunds',
-      _ => 'returns',
-    };
-    await _submitOrderAction(order, operation, {
-      'itemOrderIds': ids,
-      if (operation == 'returns' || operation == 'fulfillments')
-        'action': action,
-      if (reason.trim().isNotEmpty) 'reason': reason.trim(),
-    });
-  }
-
-  Widget _buildSummaryRow(
-    String label,
-    String value,
-    bool isDark, {
-    Color? color,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: color ??
-                  (isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _runOfflineMutation(
-    Future<void> Function() action,
-    String successMessage,
-  ) async {
-    if (_saving) return;
+    if (confirmed != true || !mounted || _saving) return;
     final bloc = context.read<OrderBloc>();
     setState(() {
       _saving = true;
       _actionError = null;
     });
     try {
-      await action();
+      await bloc.repository.cancelOrder(order.id);
       if (!bloc.isClosed) bloc.add(const LoadOrders(refresh: true));
-      if (!mounted) return;
-      await _loadDetail();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(successMessage),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+      if (mounted) await _loadDetail();
     } catch (error) {
       if (mounted) setState(() => _actionError = error.toString());
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-
-  Future<void> _cancelOrderWithoutActiveShipment(OrderModel order) async {
-    final ids = order.items.map((item) => item.itemOrderId).toSet();
-    final openCases = _cases.where((entry) =>
-        entry['caseType'] == 'CANCELLATION' &&
-        entry['status'] == 'SUPPORT_CONTACTED').toList();
-    if (openCases.any((entry) {
-      final selected = (entry['itemOrderIds'] as List?)?.toSet() ?? {};
-      return selected.length != ids.length || !selected.containsAll(ids);
-    })) {
-      setState(() => _actionError =
-          'Review the existing item cancellation in Offline Cases before cancelling the full order.');
-      return;
-    }
-
-    String channel = 'PHONE';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Cancel entire order?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Cancel all ${ids.length} items on ${order.orderNumber}.'),
-            const Text('Any refund is handled separately.'),
-            if (openCases.isEmpty) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: channel,
-                decoration: const InputDecoration(labelText: 'Customer contacted via'),
-                items: const [
-                  DropdownMenuItem(value: 'PHONE', child: Text('Phone')),
-                  DropdownMenuItem(value: 'EMAIL', child: Text('Email')),
-                  DropdownMenuItem(value: 'WHATSAPP', child: Text('WhatsApp')),
-                ],
-                onChanged: (value) => channel = value ?? 'PHONE',
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Keep order'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Cancel entire order'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(() async {
-      Map<dynamic, dynamic> supportCase;
-      if (openCases.isEmpty) {
-        final response = await repo.createOfflineCase(order.id, {
-          'caseType': 'CANCELLATION',
-          'reasonCode': 'CUSTOMER_REQUEST',
-          'supportChannel': channel,
-          'itemOrderIds': ids.toList(),
-        });
-        final data = response['data'];
-        if (data is! Map || data['caseId'] is! String) {
-          await _loadDetail();
-          throw StateError('Refresh the order and check Offline Cases before retrying.');
-        }
-        supportCase = data;
-      } else {
-        supportCase = openCases.first;
-      }
-
-      try {
-        await repo.transitionOfflineCase(order.id, supportCase['caseId'].toString(), {
-          'nextStatus': 'CANCEL_APPROVED',
-          if (supportCase['version'] is int) 'version': supportCase['version'],
-        });
-      } catch (_) {
-        if (mounted) await _loadDetail();
-        rethrow;
-      }
-    }, 'Order cancelled.');
-  }
-
-  Future<void> _openCreateOfflineCaseDialog(OrderModel order) async {
-    String caseType = 'CANCELLATION';
-    String reasonCode = 'CUSTOMER_REQUEST';
-    String supportChannel = 'PHONE';
-    String notes = '';
-    String receiptAt = '';
-    bool allowException = false;
-    String exceptionReason = '';
-    final selectedIds = <String>{
-      if (order.items.isNotEmpty) order.items.first.itemOrderId,
-    };
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Create Offline Support Case'),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 460,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: caseType,
-                    decoration: const InputDecoration(labelText: 'Case Type'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'CANCELLATION', child: Text('Cancellation')),
-                      DropdownMenuItem(value: 'RETURN', child: Text('Return')),
-                      DropdownMenuItem(
-                          value: 'EXCHANGE', child: Text('Exchange')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setDialogState(() => caseType = value);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: reasonCode,
-                    decoration: const InputDecoration(labelText: 'Reason Code'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'CUSTOMER_REQUEST',
-                          child: Text('Customer Request')),
-                      DropdownMenuItem(
-                          value: 'DAMAGED_DEFECTIVE',
-                          child: Text('Damaged / Defective (48h)')),
-                      DropdownMenuItem(
-                          value: 'NOT_AS_SHOWN',
-                          child: Text('Not As Shown (24h)')),
-                      DropdownMenuItem(
-                          value: 'WRONG_ITEM', child: Text('Wrong Item')),
-                      DropdownMenuItem(
-                          value: 'CARRIER_RETURN',
-                          child: Text('Carrier Return')),
-                      DropdownMenuItem(
-                          value: 'ADMIN_EXCEPTION',
-                          child: Text('Admin Exception')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => reasonCode = value);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: supportChannel,
-                    decoration:
-                        const InputDecoration(labelText: 'Support Channel'),
-                    items: const [
-                      DropdownMenuItem(value: 'PHONE', child: Text('Phone')),
-                      DropdownMenuItem(
-                          value: 'WHATSAPP', child: Text('WhatsApp')),
-                      DropdownMenuItem(value: 'EMAIL', child: Text('Email')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => supportChannel = value);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  const Text('Items',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                  for (final item in order.items)
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: selectedIds.contains(item.itemOrderId),
-                      title: Text(
-                          '${item.quantity} × ${item.title} (${item.itemStatus})'),
-                      onChanged: (checked) {
-                        setDialogState(() {
-                          if (checked == true) {
-                            selectedIds.add(item.itemOrderId);
-                          } else {
-                            selectedIds.remove(item.itemOrderId);
-                          }
-                        });
-                      },
-                    ),
-                  TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Customer Reported Receipt ISO (optional)',
-                      hintText: '2026-12-03T09:00:00Z',
-                    ),
-                    onChanged: (value) => receiptAt = value,
-                  ),
-                  const SizedBox(height: 8),
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: allowException,
-                    title:
-                        const Text('Allow Policy Exception (Admin Override)'),
-                    onChanged: (checked) {
-                      setDialogState(() => allowException = checked == true);
-                    },
-                  ),
-                  if (allowException)
-                    TextField(
-                      decoration: const InputDecoration(
-                          labelText: 'Exception Reason *'),
-                      onChanged: (value) => exceptionReason = value,
-                    ),
-                  TextField(
-                    maxLength: 1000,
-                    decoration:
-                        const InputDecoration(labelText: 'Notes (optional)'),
-                    onChanged: (value) => notes = value,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: selectedIds.isEmpty
-                  ? null
-                  : () => Navigator.pop(dialog, true),
-              child: const Text('Create Case'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.createOfflineCase(order.id, {
-        'caseType': caseType,
-        'reasonCode': reasonCode,
-        'supportChannel': supportChannel,
-        'itemOrderIds': selectedIds.toList(),
-        if (receiptAt.trim().isNotEmpty)
-          'customerReportedReceiptAt': receiptAt.trim(),
-        if (allowException) 'adminExceptionGranted': true,
-        if (exceptionReason.trim().isNotEmpty)
-          'adminExceptionReason': exceptionReason.trim(),
-        if (notes.trim().isNotEmpty) 'reasonNotes': notes.trim(),
-      }),
-      'Offline case created.',
-    );
-  }
-
-  Future<void> _openTransitionCaseDialog(
-    OrderModel order,
-    Map<String, dynamic> offlineCase,
-  ) async {
-    final isNewCancellation = offlineCase['caseType'] == 'CANCELLATION' &&
-        offlineCase['status'] == 'SUPPORT_CONTACTED';
-    String nextStatus = isNewCancellation ? 'CANCEL_APPROVED' : 'RETURN_APPROVED';
-    String hubLocation = 'Company Central Hub';
-    final hubLocationCtrl = TextEditingController(text: hubLocation);
-    String manifestReference = '';
-    String notes = '';
-    bool unused = true;
-    bool undamaged = true;
-    bool originalPackaging = true;
-    bool invoiceIncluded = true;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text('Transition ${offlineCase['caseId']}'),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 440,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: nextStatus,
-                    decoration: const InputDecoration(labelText: 'Next Status'),
-                    items: isNewCancellation
-                        ? const [
-                            DropdownMenuItem(
-                                value: 'CANCEL_APPROVED',
-                                child: Text('Approve cancellation')),
-                            DropdownMenuItem(
-                                value: 'CANCEL_REJECTED',
-                                child: Text('Reject cancellation')),
-                          ]
-                        : const [
-                      DropdownMenuItem(
-                          value: 'RETURN_APPROVED',
-                          child: Text('RETURN_APPROVED')),
-                      DropdownMenuItem(
-                          value: 'RETURN_REJECTED',
-                          child: Text('RETURN_REJECTED')),
-                      DropdownMenuItem(
-                          value: 'MANIFEST_ISSUED',
-                          child: Text('MANIFEST_ISSUED')),
-                      DropdownMenuItem(
-                          value: 'PARCEL_RECEIVED',
-                          child: Text('PARCEL_RECEIVED')),
-                      DropdownMenuItem(
-                          value: 'INSPECTION_APPROVED',
-                          child: Text('INSPECTION_APPROVED')),
-                      DropdownMenuItem(
-                          value: 'INSPECTION_REJECTED',
-                          child: Text('INSPECTION_REJECTED')),
-                      DropdownMenuItem(
-                          value: 'EXCHANGE_APPROVED',
-                          child: Text('EXCHANGE_APPROVED')),
-                      DropdownMenuItem(
-                          value: 'EXCHANGE_REJECTED',
-                          child: Text('EXCHANGE_REJECTED')),
-                      DropdownMenuItem(value: 'CLOSED', child: Text('CLOSED')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => nextStatus = value);
-                      }
-                    },
-                  ),
-                  if (nextStatus == 'MANIFEST_ISSUED') ...[
-                    TextField(
-                      decoration: const InputDecoration(
-                          labelText: 'Company Hub Location'),
-                      controller: hubLocationCtrl,
-                      onChanged: (value) => hubLocation = value,
-                    ),
-                    TextField(
-                      decoration: const InputDecoration(
-                          labelText: 'Manifest / AWB Reference *'),
-                      onChanged: (value) => manifestReference = value,
-                    ),
-                  ],
-                  if (nextStatus == 'RETURN_APPROVED') ...[
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: unused,
-                      title: const Text('Unused'),
-                      onChanged: (v) =>
-                          setDialogState(() => unused = v == true),
-                    ),
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: undamaged,
-                      title: const Text('Undamaged'),
-                      onChanged: (v) =>
-                          setDialogState(() => undamaged = v == true),
-                    ),
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: originalPackaging,
-                      title: const Text('Original Packaging'),
-                      onChanged: (v) =>
-                          setDialogState(() => originalPackaging = v == true),
-                    ),
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: invoiceIncluded,
-                      title: const Text('Invoice Included'),
-                      onChanged: (v) =>
-                          setDialogState(() => invoiceIncluded = v == true),
-                    ),
-                  ],
-                  TextField(
-                    maxLength: 1000,
-                    decoration:
-                        const InputDecoration(labelText: 'Notes (optional)'),
-                    onChanged: (value) => notes = value,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Apply Transition'),
-            ),
-          ],
-        ),
-      ),
-    );
-    hubLocationCtrl.dispose();
-    if (confirmed != true || !mounted) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.transitionOfflineCase(
-        order.id,
-        offlineCase['caseId'].toString(),
-        {
-          'nextStatus': nextStatus,
-          if (nextStatus == 'MANIFEST_ISSUED') ...{
-            'hubLocation': hubLocation.trim().isEmpty
-                ? 'Company Central Hub'
-                : hubLocation.trim(),
-            'manifestReference': manifestReference.trim(),
-          },
-          if (nextStatus == 'RETURN_APPROVED')
-            'returnCondition': {
-              'unused': unused,
-              'undamaged': undamaged,
-              'originalPackaging': originalPackaging,
-              'invoiceIncluded': invoiceIncluded,
-            },
-          if (notes.trim().isNotEmpty) 'note': notes.trim(),
-        },
-      ),
-      'Offline case updated.',
-    );
-  }
-
-  Future<void> _openKycChecklistDialog(
-    OrderModel order,
-    Map<String, dynamic> offlineCase,
-  ) async {
-    final existing = offlineCase['kycChecklist'] is Map
-        ? Map<String, dynamic>.from(offlineCase['kycChecklist'] as Map)
-        : <String, dynamic>{};
-    bool verifiedExternally = existing['verifiedExternally'] == true;
-    String externalReference = (existing['externalReference'] ?? '').toString();
-    String notes = (existing['notes'] ?? '').toString();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text('KYC Checklist · ${offlineCase['caseId']}'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Store verification flags only. Never enter Aadhaar, PAN, cheque/passbook images, bank account numbers, or IFSC codes.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: verifiedExternally,
-                  title: const Text(
-                      'Customer Identity & Bank Ownership Verified Externally'),
-                  onChanged: (v) =>
-                      setDialogState(() => verifiedExternally = v == true),
-                ),
-                TextFormField(
-                  initialValue: externalReference,
-                  decoration: const InputDecoration(
-                      labelText: 'External Verification Ref (optional)'),
-                  onChanged: (v) => externalReference = v,
-                ),
-                TextFormField(
-                  initialValue: notes,
-                  decoration:
-                      const InputDecoration(labelText: 'Notes (optional)'),
-                  onChanged: (v) => notes = v,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Save Checklist'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.updateCaseKycChecklist(
-        order.id,
-        offlineCase['caseId'].toString(),
-        {
-          'verifiedExternally': verifiedExternally,
-          if (externalReference.trim().isNotEmpty)
-            'externalReference': externalReference.trim(),
-          if (notes.trim().isNotEmpty) 'notes': notes.trim(),
-        },
-      ),
-      'KYC checklist saved.',
-    );
-  }
-
-  Future<void> _openRecordOfflineCollectionDialog(OrderModel order) async {
-    String kind = order.paymentMethod == 'PARTIAL' ? 'PARTIAL_BALANCE' : 'COD';
-    String amountRupees = '';
-    String reference = '';
-    String notes = '';
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Record Offline Collection'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: kind,
-                  decoration:
-                      const InputDecoration(labelText: 'Collection Kind'),
-                  items: const [
-                    DropdownMenuItem(value: 'COD', child: Text('COD')),
-                    DropdownMenuItem(
-                        value: 'PARTIAL_BALANCE',
-                        child: Text('Partial COD Balance')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => kind = v);
-                  },
-                ),
-                TextField(
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                      labelText: 'Collected Amount (INR)'),
-                  onChanged: (v) => amountRupees = v,
-                ),
-                TextField(
-                  decoration: const InputDecoration(
-                      labelText: 'Courier / Receipt Ref (optional)'),
-                  onChanged: (v) => reference = v,
-                ),
-                TextField(
-                  decoration:
-                      const InputDecoration(labelText: 'Notes (optional)'),
-                  onChanged: (v) => notes = v,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Record Collection'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final parsed = double.tryParse(amountRupees.trim()) ?? 0;
-    if (parsed <= 0) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.recordOfflineCollection(order.id, {
-        'collectionType': kind,
-        'amount': parsed,
-        if (reference.trim().isNotEmpty) 'reference': reference.trim(),
-        if (notes.trim().isNotEmpty) 'notes': notes.trim(),
-      }),
-      'Offline collection recorded.',
-    );
-  }
-
-  Future<void> _openApproveManualRefundDialog(OrderModel order) async {
-    final eligibleCases = _cases.where((entry) {
-      final type = entry['caseType']?.toString();
-      final status = entry['status']?.toString();
-      return (type == 'CANCELLATION' && status == 'CANCEL_APPROVED') ||
-          (type == 'RETURN' && status == 'INSPECTION_APPROVED');
-    }).toList();
-    String? caseId = eligibleCases.isNotEmpty
-        ? eligibleCases.first['caseId']?.toString()
-        : null;
-    String reasonCode = 'CUSTOMER_REQUEST';
-    String amountRupees = '';
-    String notes = '';
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Approve Manual Bank Refund'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (eligibleCases.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    initialValue: caseId,
-                    decoration: const InputDecoration(
-                        labelText:
-                            'Approved Cancellation or Inspected Return Case'),
-                    items: [
-                      for (final entry in eligibleCases)
-                        DropdownMenuItem<String>(
-                          value: entry['caseId']?.toString(),
-                          child:
-                              Text('${entry['caseId']} (${entry['status']})'),
-                        ),
-                    ],
-                    onChanged: (v) => setDialogState(() => caseId = v),
-                  ),
-                DropdownButtonFormField<String>(
-                  initialValue: reasonCode,
-                  decoration: const InputDecoration(labelText: 'Reason Code'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'CUSTOMER_REQUEST',
-                        child: Text('Customer Request')),
-                    DropdownMenuItem(
-                        value: 'DAMAGED_DEFECTIVE',
-                        child: Text('Damaged / Defective')),
-                    DropdownMenuItem(
-                        value: 'NOT_AS_SHOWN', child: Text('Not As Shown')),
-                    DropdownMenuItem(
-                        value: 'WRONG_ITEM', child: Text('Wrong Item')),
-                    DropdownMenuItem(
-                        value: 'LATE_PAYMENT', child: Text('Late Payment')),
-                    DropdownMenuItem(
-                        value: 'ADMIN_EXCEPTION',
-                        child: Text('Admin Exception')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => reasonCode = v);
-                  },
-                ),
-                TextField(
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText:
-                        'Gross Refund Amount INR (optional, defaults to eligible balance)',
-                  ),
-                  onChanged: (v) => amountRupees = v,
-                ),
-                TextField(
-                  decoration:
-                      const InputDecoration(labelText: 'Notes (optional)'),
-                  onChanged: (v) => notes = v,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed:
-                  caseId == null ? null : () => Navigator.pop(dialog, true),
-              child: const Text('Approve Manual Refund'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final parsed = double.tryParse(amountRupees.trim());
-    final amountPaise =
-        parsed != null && parsed > 0 ? (parsed * 100).round() : null;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.approveManualRefund(order.id, {
-        'caseId': caseId,
-        'reasonCode': reasonCode,
-        if (amountPaise != null) 'amountPaise': amountPaise,
-        if (notes.trim().isNotEmpty) 'notes': notes.trim(),
-      }),
-      'Manual refund approved in ledger.',
-    );
-  }
-
-  Future<void> _openUpdateTransferDialog(
-    OrderModel order,
-    Map<String, dynamic> entry,
-  ) async {
-    String status = 'BANK_TRANSFER_COMPLETED';
-    String bankTransferReference = '';
-    String failureReason = '';
-    String notes = '';
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text('Update Transfer · ${entry['refundLedgerId']}'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: status,
-                  decoration:
-                      const InputDecoration(labelText: 'Transfer Status'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'BANK_TRANSFER_PENDING',
-                      child: Text('BANK_TRANSFER_PENDING'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'BANK_TRANSFER_COMPLETED',
-                      child: Text('BANK_TRANSFER_COMPLETED'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'BANK_TRANSFER_FAILED',
-                      child: Text('BANK_TRANSFER_FAILED'),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => status = v);
-                  },
-                ),
-                if (status != 'BANK_TRANSFER_FAILED')
-                  TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'UTR / Bank Transfer Reference',
-                    ),
-                    onChanged: (v) => bankTransferReference = v,
-                  ),
-                if (status == 'BANK_TRANSFER_FAILED')
-                  TextField(
-                    decoration:
-                        const InputDecoration(labelText: 'Failure Reason'),
-                    onChanged: (v) => failureReason = v,
-                  ),
-                TextField(
-                  decoration:
-                      const InputDecoration(labelText: 'Notes (optional)'),
-                  onChanged: (v) => notes = v,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Save Transfer Status'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.updateManualRefundTransfer(
-        order.id,
-        entry['refundLedgerId'].toString(),
-        {
-          'status': status,
-          if (bankTransferReference.trim().isNotEmpty)
-            'bankTransferReference': bankTransferReference.trim(),
-          if (failureReason.trim().isNotEmpty)
-            'failureReason': failureReason.trim(),
-          if (notes.trim().isNotEmpty) 'notes': notes.trim(),
-        },
-      ),
-      'Manual refund transfer updated.',
-    );
-  }
-
-  Widget _buildOfflineCasesAndLedgerCard(
-    BuildContext context,
-    OrderModel order,
-    bool isDark,
-    ThemeState themeState,
-    Color primaryColor,
-  ) {
-    final offlineCollectedPaise =
-        (_caseOrderSummary['offlineCollectedPaise'] as num?)?.toInt() ?? 0;
-    final totalPaidPaise =
-        (_caseOrderSummary['totalPaidPaise'] as num?)?.toInt() ?? 0;
-    final manualRefundApprovedPaise =
-        (_caseOrderSummary['manualRefundApprovedPaise'] as num?)?.toInt() ?? 0;
-    final manualRefundCompletedPaise =
-        (_caseOrderSummary['manualRefundCompletedPaise'] as num?)?.toInt() ?? 0;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF141A17) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Icon(Icons.support_agent_rounded,
-                      size: 18, color: primaryColor),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Offline Cases & Manual Refund Ledger',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _saving
-                        ? null
-                        : () => _openCreateOfflineCaseDialog(order),
-                    icon: const Icon(Icons.add_task_rounded, size: 16),
-                    label: const Text('New Offline Case'),
-                  ),
-                  if (order.status != OrderStatus.cancelled &&
-                      (order.paymentMethod == 'COD' ||
-                          order.paymentMethod == 'PARTIAL'))
-                    OutlinedButton.icon(
-                      onPressed: _saving
-                          ? null
-                          : () => _openRecordOfflineCollectionDialog(order),
-                      icon: const Icon(Icons.payments_outlined, size: 16),
-                      label: const Text('Record Offline Collection'),
-                    ),
-                  FilledButton.icon(
-                    onPressed: _saving ||
-                            totalPaidPaise <= 0 ||
-                            !_cases.any((entry) {
-                              final type = entry['caseType']?.toString();
-                              final status = entry['status']?.toString();
-                              return (type == 'CANCELLATION' &&
-                                      status == 'CANCEL_APPROVED') ||
-                                  (type == 'RETURN' &&
-                                      status == 'INSPECTION_APPROVED');
-                            })
-                        ? null
-                        : () => _openApproveManualRefundDialog(order),
-                    icon: const Icon(Icons.account_balance_outlined, size: 16),
-                    label: const Text('Approve Manual Refund'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              _buildPill(
-                'TOTAL PAID: ${AppFormatters.formatCurrency(totalPaidPaise / 100)}',
-                const Color(0xFF10B981),
-              ),
-              _buildPill(
-                'OFFLINE COLLECTED: ${AppFormatters.formatCurrency(offlineCollectedPaise / 100)}',
-                const Color(0xFF0EA5E9),
-              ),
-              _buildPill(
-                'MANUAL APPROVED: ${AppFormatters.formatCurrency(manualRefundApprovedPaise / 100)}',
-                const Color(0xFFF59E0B),
-              ),
-              _buildPill(
-                'MANUAL COMPLETED: ${AppFormatters.formatCurrency(manualRefundCompletedPaise / 100)}',
-                const Color(0xFF8B5CF6),
-              ),
-            ],
-          ),
-          if (_orderDetail.state.cases.error != null)
-            TextButton.icon(
-                onPressed: _loadingDetail || _saving ? null : _loadDetail,
-                icon: const Icon(Icons.refresh),
-                label:
-                    const Text('Order cases and refunds unavailable. Retry')),
-          if (_loadingCases) ...[
-            const SizedBox(height: 12),
-            const LinearProgressIndicator(),
-          ],
-          const SizedBox(height: 14),
-          const Text(
-            'OFFLINE CASES',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (_cases.isEmpty)
-            const Text(
-              'No offline support cases recorded for this order.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            )
-          else
-            for (final c in _cases)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF334155)
-                        : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _buildPill(
-                          '${c['caseType']} · ${c['status']}',
-                          primaryColor,
-                        ),
-                        Text(
-                          '${c['caseId']} · ${c['reasonCode']} · ${c['supportChannel'] ?? ''}',
-                          style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 4,
-                      children: [
-                        TextButton(
-                          onPressed: _saving
-                              ? null
-                              : () => _openKycChecklistDialog(order, c),
-                          child: const Text('KYC Checklist'),
-                        ),
-                        TextButton(
-                          onPressed: _saving
-                              ? null
-                              : () => _openTransitionCaseDialog(order, c),
-                          child: const Text('Transition'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-          const SizedBox(height: 14),
-          const Text(
-            'MANUAL BANK-TRANSFER REFUND LEDGER',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.5,
-              color: Color(0xFF94A3B8),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (_manualRefunds.isEmpty)
-            const Text(
-              'No manual bank-transfer refunds recorded yet.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            )
-          else
-            for (final entry in _manualRefunds)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF334155)
-                        : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _buildPill(
-                          (entry['status'] ?? '').toString(),
-                          entry['status'] == 'BANK_TRANSFER_COMPLETED'
-                              ? const Color(0xFF10B981)
-                              : const Color(0xFF8B5CF6),
-                        ),
-                        Text(
-                          '${entry['refundLedgerId']} · Net ${AppFormatters.formatCurrency((((entry['netRefundPaise'] as num?) ?? 0) / 100))}'
-                          '${entry['bankTransferReference'] != null ? ' · UTR: ${entry['bankTransferReference']}' : ''}',
-                          style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                    if (entry['status'] != 'BANK_TRANSFER_COMPLETED')
-                      TextButton(
-                        onPressed: _saving
-                            ? null
-                            : () => _openUpdateTransferDialog(order, entry),
-                        child: const Text('Update Transfer'),
-                      ),
-                  ],
-                ),
-              ),
-        ],
-      ),
-    );
-  }
-
-  String _generateClientUuidV4() {
-    final rng = Random.secure();
-    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    String h(int start, int end) => bytes
-        .sublist(start, end)
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
-    return '${h(0, 4)}-${h(4, 6)}-${h(6, 8)}-${h(8, 10)}-${h(10, 16)}';
-  }
-
-  Future<void> _openBookShipmentDialog(OrderModel order) async {
-    String provider = 'VELOCITY';
-    String courierId = '';
-    final formKey = GlobalKey<FormState>();
-    final measurements = <String, String>{};
-    const measurementLabels = {
-      'weightKg': 'Packed weight (g)',
-      'lengthCm': 'Box length (cm)',
-      'breadthCm': 'Box width (cm)',
-      'heightCm': 'Box height (cm)',
-    };
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Book Carrier Shipment'),
-          scrollable: true,
-          content: Form(
-            key: formKey,
-            child: SizedBox(
-              width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: provider,
-                    decoration: const InputDecoration(labelText: 'Provider'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'SHIPROCKET', child: Text('Shiprocket')),
-                      DropdownMenuItem(
-                          value: 'VELOCITY', child: Text('Velocity')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => provider = v);
-                    },
-                  ),
-                  TextField(
-                    decoration: const InputDecoration(
-                        labelText: 'Courier / Carrier ID (optional)'),
-                    onChanged: (v) => courierId = v,
-                  ),
-                  for (final entry in measurementLabels.entries)
-                    if (provider == 'VELOCITY' || entry.key == 'weightKg')
-                      TextFormField(
-                        key: ValueKey(entry.key),
-                        initialValue: measurements[entry.key],
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(
-                          labelText: provider == 'VELOCITY'
-                              ? entry.value
-                              : '${entry.value} (optional)',
-                        ),
-                        onChanged: (value) => measurements[entry.key] = value,
-                        validator: (value) {
-                          final input = value?.trim() ?? '';
-                          if (input.isEmpty && provider != 'VELOCITY') return null;
-                          final number = double.tryParse(input);
-                          if (number == null || !number.isFinite || number <= 0) {
-                            return 'Enter a number greater than 0';
-                          }
-                          return null;
-                        },
-                      ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState?.validate() == true) {
-                  Navigator.pop(dialog, true);
-                }
-              },
-              child: const Text('Book Shipment'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final package = <String, double>{
-      for (final entry in measurements.entries)
-        if (entry.value.trim().isNotEmpty &&
-            (provider == 'VELOCITY' || entry.key == 'weightKg'))
-          entry.key: double.parse(entry.value.trim()) /
-              (entry.key == 'weightKg' ? 1000 : 1),
-    };
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.bookShipment(order.id, {
-        'idempotencyKey': _generateClientUuidV4(),
-        'provider': provider,
-        if (courierId.trim().isNotEmpty) 'courierId': courierId.trim(),
-        if (package.isNotEmpty) 'package': package,
-      }),
-      'Shipment booking submitted.',
-    );
-  }
-
-  Future<void> _openDeliveryExceptionDialog(
-    OrderModel order,
-    Map<String, dynamic> op,
-  ) async {
-    String canonicalStatus = 'DELIVERY_ISSUE';
-    String note = '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text('Delivery Exception / Resume · ${op['operationId']}'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: canonicalStatus,
-                  decoration:
-                      const InputDecoration(labelText: 'Canonical Status'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'DELIVERY_ISSUE', child: Text('DELIVERY_ISSUE')),
-                    DropdownMenuItem(
-                        value: 'SHIPPED', child: Text('SHIPPED (Resume)')),
-                    DropdownMenuItem(
-                        value: 'OUT_FOR_DELIVERY',
-                        child: Text('OUT_FOR_DELIVERY')),
-                    DropdownMenuItem(
-                        value: 'DELIVERED', child: Text('DELIVERED')),
-                    DropdownMenuItem(
-                        value: 'RETURN_TO_ORIGIN',
-                        child: Text('RETURN_TO_ORIGIN')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => canonicalStatus = v);
-                  },
-                ),
-                TextField(
-                  maxLength: 500,
-                  decoration: const InputDecoration(labelText: 'Reason / Note'),
-                  onChanged: (v) => note = v,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Save Status'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final repo = context.read<OrderBloc>().repository;
-    await _runOfflineMutation(
-      () => repo.recordDeliveryException(
-        order.id,
-        op['operationId'].toString(),
-        {
-          'canonicalStatus': canonicalStatus,
-          if (note.trim().isNotEmpty) 'note': note.trim(),
-        },
-      ),
-      'Tracking status updated.',
-    );
   }
 
   Widget _buildShipmentOperationsCard(
@@ -3781,262 +2183,97 @@ class _OrderDetailsViewState extends State<_OrderDetailsScreen> {
     bool isDark,
     Color primaryColor,
   ) {
-    final customerTracking = _shipmentsData['customerTracking'] is Map
-        ? Map<String, dynamic>.from(_shipmentsData['customerTracking'] as Map)
-        : const <String, dynamic>{};
-    final trackingState = _shipmentsData['trackingState'] is Map
+    final tracking = _shipmentsData['trackingState'] is Map
         ? Map<String, dynamic>.from(_shipmentsData['trackingState'] as Map)
         : const <String, dynamic>{};
     final operations = ((_shipmentsData['operations'] as List?) ?? const [])
         .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
+        .map((row) => Map<String, dynamic>.from(row))
         .toList();
-    bool isVelocityWarehouseFailure(Map<String, dynamic> operation) =>
-        operation['provider'] == 'VELOCITY' &&
-        operation['bookingState'] == 'FAILED' &&
-        operation['lastErrorCode'] == 'VELOCITY_WAREHOUSE_REQUIRED';
+    final charges = _orderDetail.state.shipmentCharges.data['shipments'];
 
-    final currentOperations = <Map<String, dynamic>>[];
-    final earlierBookingFailures = <Map<String, dynamic>>[];
-    var hasNewerVelocityShipment = false;
-    // Shipment operations arrive newest first.
-    for (final operation in operations) {
-      if (hasNewerVelocityShipment && isVelocityWarehouseFailure(operation)) {
-        earlierBookingFailures.add(operation);
-      } else {
-        currentOperations.add(operation);
-      }
-      if (operation['provider'] == 'VELOCITY' &&
-          const {'BOOKED', 'CANCELLED'}.contains(operation['bookingState'])) {
-        hasNewerVelocityShipment = true;
-      }
-    }
-    final hasActiveVelocityBooking = operations.any((operation) =>
-        operation['provider'] == 'VELOCITY' &&
-        const {'BOOKING', 'BOOKED', 'UNCERTAIN'}
-            .contains(operation['bookingState']));
-    final repo = context.read<OrderBloc>().repository;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF141A17) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? const Color(0xFF222C27) : const Color(0xFFE2E8F0),
-        ),
-      ),
+    return _buildSectionCard(
+      title: 'Velocity Shipment Status',
+      icon: Icons.local_shipping_outlined,
+      iconColor: primaryColor,
+      isDark: isDark,
+      themeState: context.read<ThemeBloc>().state,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+          if (_loadingShipments) const LinearProgressIndicator(),
+          if (order.customerCancellationRequest != null &&
+              (order.customerCancellationRequest!['status'] ?? 'NONE') !=
+                  'NONE')
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade700),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.local_shipping_outlined,
-                      size: 18, color: primaryColor),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Carrier Shipment Operations & Tracking',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  Text(
+                    'Customer Cancellation Request: ${order.customerCancellationRequest!['status']}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                ],
-              ),
-              FilledButton.icon(
-                onPressed: _saving || hasActiveVelocityBooking ||
-                        order.status == OrderStatus.cancelled
-                    ? null
-                    : () => _openBookShipmentDialog(order),
-                icon: const Icon(Icons.add_box_outlined, size: 16),
-                label: const Text('Book Shipment'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildPill(
-                'CUSTOMER STATUS: ${customerTracking['status'] ?? 'ORDER_PLACED'} (${customerTracking['label'] ?? 'Order Placed'})',
-                const Color(0xFF10B981),
-              ),
-              if (trackingState['lastRawStatus'] != null)
-                _buildPill(
-                  'RAW PROVIDER STATUS: ${trackingState['lastRawStatus']}',
-                  const Color(0xFF0EA5E9),
-                ),
-              if (trackingState['reviewRequired'] == true)
-                _buildPill(
-                  'UNKNOWN STATUS REVIEW REQUIRED',
-                  const Color(0xFFEF4444),
-                ),
-            ],
-          ),
-          if (_orderDetail.state.shipments.error != null)
-            TextButton.icon(
-                onPressed: _loadingDetail || _saving ? null : _loadDetail,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Shipment details unavailable. Retry')),
-          if (_loadingShipments) ...[
-            const SizedBox(height: 12),
-            const LinearProgressIndicator(),
-          ],
-          const SizedBox(height: 12),
-          if (operations.isEmpty)
-            const Text(
-              'No provider shipment operations recorded for this order.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            )
-          else
-            for (final op in currentOperations)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF334155)
-                        : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _buildPill(
-                          '${op['provider']} · ${op['bookingState']}',
-                          op['bookingState'] == 'BOOKED'
-                              ? const Color(0xFF10B981)
-                              : op['bookingState'] == 'UNCERTAIN'
-                                  ? const Color(0xFFF59E0B)
-                                  : const Color(0xFFEF4444),
-                        ),
-                        if (op['awbCode'] != null)
-                          Text('AWB: ${op['awbCode']}',
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.w700)),
-                        if (op['carrier'] != null)
-                          Text('Carrier: ${op['carrier']}',
-                              style: const TextStyle(fontSize: 12)),
-                        Text('Label: ${op['labelStatus'] ?? 'NOT_REQUESTED'}',
-                            style: const TextStyle(fontSize: 12)),
-                        Text(
-                            op['provider'] == 'VELOCITY' &&
-                                    op['lastRawStatus'] == 'ready_for_pickup' &&
-                                    op['pickupStatus'] == 'NOT_REQUESTED'
-                                ? 'Pickup: Ready for pickup'
-                                : 'Pickup: ${op['pickupStatus'] ?? 'NOT_REQUESTED'}',
-                            style: const TextStyle(fontSize: 12)),
-                      ],
-                    ),
-                    if (op['lastErrorMessage'] != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Provider Note (${op['lastErrorCode'] ?? 'ERROR'}): ${op['lastErrorMessage']}',
-                        style: const TextStyle(
-                            fontSize: 11.5, color: Color(0xFFEF4444)),
+                  if ((order.customerCancellationRequest!['reason'] ?? '')
+                      .toString()
+                      .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Reason: ${order.customerCancellationRequest!['reason']}',
                       ),
-                    ],
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        if (!isVelocityWarehouseFailure(op))
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _runOfflineMutation(
-                                      () => repo.reconcileShipment(order.id,
-                                          op['operationId'].toString()),
-                                      'Shipment reconciled.',
-                                    ),
-                            child: const Text('Reconcile'),
-                          ),
-                        if (op['bookingState'] == 'BOOKED' &&
-                            op['provider'] == 'SHIPROCKET') ...[
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _runOfflineMutation(
-                                      () => repo.generateShipmentLabel(order.id,
-                                          op['operationId'].toString()),
-                                      'Shipping label generated.',
-                                    ),
-                            child: const Text('Label'),
-                          ),
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _runOfflineMutation(
-                                      () => repo.scheduleShipmentPickup(
-                                          order.id,
-                                          op['operationId'].toString(),
-                                          const {}),
-                                      'Pickup scheduled.',
-                                    ),
-                            child: const Text('Schedule Pickup'),
-                          ),
-                        ],
-                        if (op['bookingState'] == 'BOOKED') ...[
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _runOfflineMutation(
-                                      () => repo.syncShipmentTracking(order.id,
-                                          op['operationId'].toString()),
-                                      'Tracking synced.',
-                                    ),
-                            child: const Text('Sync Tracking'),
-                          ),
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _openDeliveryExceptionDialog(order, op),
-                            child: const Text('Exception / Resume'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-          if (earlierBookingFailures.isNotEmpty)
-            Material(
-              type: MaterialType.transparency,
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                title: const Text('Earlier booking failures'),
-                children: [
-                  for (final failure in earlierBookingFailures)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Velocity warehouse configuration'),
-                      subtitle: Text((failure['lastErrorMessage'] ??
-                              failure['lastErrorCode'])
-                          .toString()),
                     ),
                 ],
               ),
             ),
+          if (_shipmentsData['velocityDispatchStatus'] == 'CANCEL_REQUESTED')
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Cancellation requested from Velocity. If this order is in Velocity’s New queue without an AWB, cancel it in Velocity’s dashboard and click Cancel Order / Reconcile here.',
+              ),
+            ),
+          if (_orderDetail.state.shipments.error != null)
+            TextButton.icon(
+              onPressed: _loadingDetail || _saving ? null : _loadDetail,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Shipment data unavailable. Retry'),
+            ),
+          if (tracking['lastRawStatus'] != null)
+            _buildPill('Latest Velocity status: ${tracking['lastRawStatus']}',
+                primaryColor),
+          if (operations.isEmpty && !_loadingShipments)
+            const Text(
+                'No shipment has been assigned by the dispatch team yet.'),
+          for (final operation in operations)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                  '${operation['provider'] ?? 'Velocity'} · ${operation['bookingState'] ?? 'PENDING'}'),
+              subtitle: Text([
+                if (operation['carrier'] != null)
+                  operation['carrier'].toString(),
+                if (operation['awbCode'] != null) 'AWB ${operation['awbCode']}',
+                if (operation['lastRawStatus'] != null)
+                  operation['lastRawStatus'].toString(),
+                if (operation['lastErrorMessage'] != null)
+                  operation['lastErrorMessage'].toString(),
+              ].join(' · ')),
+            ),
+          if (charges is List)
+            for (final row in charges.whereType<Map>())
+              _buildSummaryRow(
+                'Carrier charges · AWB ${row['awbCode'] ?? '—'}',
+                (row['charges'] ?? 'Unavailable').toString(),
+                isDark,
+              ),
         ],
       ),
     );

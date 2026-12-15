@@ -54,15 +54,13 @@ void main() {
     expect(cubit.state.verified, isTrue);
   });
 
-  test('shipment failure leaves case data usable and a refresh can recover',
+  test('shipment failure leaves the order usable and a refresh can recover',
       () async {
     var allowShipments = false;
     final cubit = makeCubit((request) async {
       switch (request.url.path) {
         case path:
           return orderResponse('saved');
-        case '$path/cases':
-          return http.Response('{"data":{"cases":[{"id":"case-1"}]}}', 200);
         case '$path/shipments':
           return allowShipments
               ? http.Response('{"data":{"operations":[]}}', 200)
@@ -74,8 +72,7 @@ void main() {
     addTearDown(cubit.close);
     await cubit.load();
     expect(cubit.state.verified, isTrue);
-    expect(cubit.state.cases.data['cases'], hasLength(1));
-    expect(cubit.state.cases.error, isNull);
+    expect(cubit.state.order.data?.notes, 'saved');
     expect(cubit.state.shipments.error, isNotNull);
     expect(cubit.state.shipments.loading, isFalse);
     allowShipments = true;

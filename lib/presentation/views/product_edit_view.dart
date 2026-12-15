@@ -26,6 +26,7 @@ class _VariantEditRow {
   final TextEditingController title;
   final TextEditingController sku;
   final TextEditingController price;
+  final TextEditingController costPrice;
   final TextEditingController mrp;
   final TextEditingController packSize;
   final TextEditingController packSizeUnit;
@@ -53,6 +54,7 @@ class _VariantEditRow {
     required this.title,
     required this.sku,
     required this.price,
+    TextEditingController? costPrice,
     required this.mrp,
     required this.packSize,
     required this.packSizeUnit,
@@ -74,7 +76,8 @@ class _VariantEditRow {
     this.isDefault = false,
     this.isActive = true,
     this.freeShipping = false,
-  })  : gstPercentage = gstPercentage ?? TextEditingController(text: '0'),
+  })  : costPrice = costPrice ?? TextEditingController(),
+        gstPercentage = gstPercentage ?? TextEditingController(text: '0'),
         packQuantity = packQuantity ?? TextEditingController(text: '1'),
         minimumPartialPaymentPercentage = minimumPartialPaymentPercentage ??
             TextEditingController(text: '10');
@@ -92,6 +95,7 @@ class _VariantEditRow {
       title: TextEditingController(text: v.title),
       sku: TextEditingController(text: v.sku ?? ''),
       price: TextEditingController(text: v.price.toString()),
+      costPrice: TextEditingController(text: v.costPrice?.toString() ?? ''),
       mrp: TextEditingController(text: v.mrp.toString()),
       packSize: TextEditingController(text: v.packSize?.toString() ?? ''),
       packSizeUnit: TextEditingController(text: v.packSizeUnit ?? ''),
@@ -134,6 +138,7 @@ class _VariantEditRow {
     title.dispose();
     sku.dispose();
     price.dispose();
+    costPrice.dispose();
     mrp.dispose();
     packSize.dispose();
     packSizeUnit.dispose();
@@ -711,6 +716,7 @@ class _ProductEditViewState extends State<ProductEditView> {
                   'unit': row.dimensionUnit
                 },
           'displayRate': price,
+          'costPrice': double.tryParse(row.costPrice.text.trim()),
           'printedMrp': mrp,
           'gstPercentage': gstPercentage.clamp(0, 100),
           'pricePerBaseUnit': prior?.price == price &&
@@ -2193,6 +2199,21 @@ class _ProductEditViewState extends State<ProductEditView> {
                             });
                           }),
                   ]),
+                  const SizedBox(height: 8),
+                  _buildTextField(
+                    controller: v.costPrice,
+                    label: 'Unit cost to business (₹)',
+                    hint: 'Optional',
+                    isDark: isDark,
+                    isNumber: true,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) return null;
+                      final cost = double.tryParse(value.trim());
+                      return cost == null || !cost.isFinite || cost < 0
+                          ? 'Enter a non-negative cost'
+                          : null;
+                    },
+                  ),
                   const SizedBox(height: 8),
                   Row(children: [
                     Expanded(

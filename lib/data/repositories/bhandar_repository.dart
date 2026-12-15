@@ -315,72 +315,45 @@ class BhandarRepository {
       apiService.exportOrders(search: search, status: status, filters: filters);
 
   Future<OrderModel> getOrder(String id) => apiService.getOrder(id);
-  Future<OrderModel> performOrderAction(
-          String id, String operation, Map<String, dynamic> body) =>
-      apiService.performOrderAction(id, operation, body);
+  Future<Map<String, dynamic>> getPricingPolicy() =>
+      apiService.getPricingPolicy();
 
-  Future<Map<String, dynamic>> getOrderCasesAndLedger(String orderId) =>
-      apiService.getOrderCasesAndLedger(orderId);
+  Future<Map<String, dynamic>> updatePricingPolicy(Map<String, dynamic> body) =>
+      apiService.updatePricingPolicy(body);
 
-  Future<Map<String, dynamic>> createOfflineCase(
-          String orderId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(orderId, 'cases', body);
-
-  Future<Map<String, dynamic>> transitionOfflineCase(
-          String orderId, String caseId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(
-          orderId, 'cases/${Uri.encodeComponent(caseId)}/transition', body);
-
-  Future<Map<String, dynamic>> updateCaseKycChecklist(
-          String orderId, String caseId, Map<String, dynamic> body) =>
-      apiService.patchOrderSubResource(
-          orderId, 'cases/${Uri.encodeComponent(caseId)}/kyc', body);
-
-  Future<Map<String, dynamic>> recordOfflineCollection(
-          String orderId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(orderId, 'offline-collections', body);
-
-  Future<Map<String, dynamic>> approveManualRefund(
-          String orderId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(orderId, 'manual-refunds', body);
-
-  Future<Map<String, dynamic>> updateManualRefundTransfer(
-          String orderId, String refundLedgerId, Map<String, dynamic> body) =>
-      apiService.patchOrderSubResource(orderId,
-          'manual-refunds/${Uri.encodeComponent(refundLedgerId)}', body);
+  Future<OrderModel> cancelOrder(String orderId) =>
+      apiService.cancelOrder(orderId);
 
   Future<Map<String, dynamic>> getOrderShipments(String orderId) =>
       apiService.getOrderShipments(orderId);
 
-  Future<Map<String, dynamic>> bookShipment(
-          String orderId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(orderId, 'shipments/book', body);
+  Future<Map<String, dynamic>> getOrderShipmentCharges(String orderId) =>
+      apiService.getOrderShipmentCharges(orderId);
 
-  Future<Map<String, dynamic>> reconcileShipment(
-          String orderId, String operationId) =>
-      apiService.postOrderSubResource(orderId,
-          'shipments/${Uri.encodeComponent(operationId)}/reconcile', {});
+  Future<List<Map<String, dynamic>>> getStorefrontRevisions() =>
+      apiService.getStorefrontRevisions();
 
-  Future<Map<String, dynamic>> generateShipmentLabel(
-          String orderId, String operationId) =>
-      apiService.postOrderSubResource(
-          orderId, 'shipments/${Uri.encodeComponent(operationId)}/label', {});
+  Future<Map<String, dynamic>> getStorefrontRevision(String id) =>
+      apiService.getStorefrontRevision(id);
 
-  Future<Map<String, dynamic>> scheduleShipmentPickup(
-          String orderId, String operationId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(orderId,
-          'shipments/${Uri.encodeComponent(operationId)}/pickup', body);
+  Future<Map<String, dynamic>> createStorefrontDraft(
+          Map<String, dynamic> body) =>
+      apiService.createStorefrontDraft(body);
 
-  Future<Map<String, dynamic>> syncShipmentTracking(
-          String orderId, String operationId) =>
-      apiService.postOrderSubResource(orderId,
-          'shipments/${Uri.encodeComponent(operationId)}/tracking-sync', {});
+  Future<Map<String, dynamic>> seedSupportPolicyDefaults() =>
+      apiService.seedSupportPolicyDefaults();
 
-  Future<Map<String, dynamic>> recordDeliveryException(
-          String orderId, String operationId, Map<String, dynamic> body) =>
-      apiService.postOrderSubResource(orderId,
-          'shipments/${Uri.encodeComponent(operationId)}/exception', body);
+  Future<Map<String, dynamic>> updateStorefrontDraft(
+          String id, Map<String, dynamic> body) =>
+      apiService.updateStorefrontDraft(id, body);
 
+  Future<Map<String, dynamic>> publishStorefrontRevision(
+          String id, int version) =>
+      apiService.publishStorefrontRevision(id, version);
+
+  Future<Map<String, dynamic>> unpublishStorefrontRevision(
+          String id, int version) =>
+      apiService.unpublishStorefrontRevision(id, version);
   Future<DashboardStats> getDashboardStats(
           {Map<String, String> filters = const {}}) =>
       apiService.getDashboardStats(filters: filters);

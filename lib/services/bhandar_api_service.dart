@@ -661,9 +661,9 @@ class BhandarApiService {
   // Orders
   // ==========================================
   static const _allowedOrderFilters = {
-    'paymentStatus',
+    'orderStatus',
+    'paymentDisplayStatus',
     'paymentMethod',
-    'fulfillmentStatus',
     'from',
     'to',
   };
@@ -692,7 +692,7 @@ class BhandarApiService {
       'page': '$page',
       'limit': '$limit',
       if (search.trim().isNotEmpty) 'search': search.trim(),
-      if (status != null) 'overallStatus': status.apiValue.toUpperCase(),
+      if (status != null) 'orderStatus': status.monitoringApiValue,
     }).query;
     final response = await apiClient.get('/api/orders?$query', useCache: false);
     if (response is! Map ||
@@ -743,17 +743,10 @@ class BhandarApiService {
             useCache: false),
       );
 
-  Future<OrderModel> performOrderAction(
-      String id, String operation, Map<String, dynamic> body) async {
-    const operations = {'fulfillments', 'notes'};
-    if (!operations.contains(operation)) {
-      throw ArgumentError.value(operation, 'operation');
-    }
-    final endpoint = '/api/orders/${Uri.encodeComponent(id)}/$operation';
-    return _parseOrder(operation == 'notes'
-        ? await apiClient.patch(endpoint, body: body)
-        : await apiClient.post(endpoint, body: body));
-  }
+  Future<OrderModel> cancelOrder(String id) async => _parseOrder(
+        await apiClient
+            .post('/api/orders/${Uri.encodeComponent(id)}/cancel', body: {}),
+      );
 
   OrderModel _parseOrder(dynamic response) {
     if (response is Map) {
@@ -949,14 +942,23 @@ class BhandarApiService {
     );
   }
 
-  Future<Map<String, dynamic>> getOrderCasesAndLedger(String orderId) async {
-    final response = await apiClient.get(
-        '/api/orders/${Uri.encodeComponent(orderId)}/cases',
-        useCache: false);
-    if (response is Map && response['data'] is Map) {
-      return Map<String, dynamic>.from(response['data'] as Map);
+  Future<Map<String, dynamic>> getPricingPolicy() async {
+    final response =
+        await apiClient.get('/api/admin/pricing-policy', useCache: false);
+    if (response is Map) {
+      return Map<String, dynamic>.from(response);
     }
-    throw ApiException('Invalid offline cases response.');
+    throw ApiException('Invalid pricing policy response.');
+  }
+
+  Future<Map<String, dynamic>> updatePricingPolicy(
+      Map<String, dynamic> body) async {
+    final response =
+        await apiClient.put('/api/admin/pricing-policy', body: body);
+    if (response is Map) {
+      return Map<String, dynamic>.from(response);
+    }
+    throw ApiException('Invalid pricing policy update response.');
   }
 
   Future<Map<String, dynamic>> getOrderShipments(String orderId) async {
@@ -969,19 +971,85 @@ class BhandarApiService {
     throw ApiException('Invalid shipment operations response.');
   }
 
-  Future<Map<String, dynamic>> postOrderSubResource(
-      String orderId, String path, Map<String, dynamic> body) async {
-    final response = await apiClient
-        .post('/api/orders/${Uri.encodeComponent(orderId)}/$path', body: body);
-    if (response is Map) return Map<String, dynamic>.from(response);
-    throw ApiException('Invalid order action response.');
+  Future<Map<String, dynamic>> getOrderShipmentCharges(String orderId) async {
+    final response = await apiClient.get(
+        '/api/orders/${Uri.encodeComponent(orderId)}/shipments/charges',
+        useCache: false);
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid shipment charges response.');
   }
 
-  Future<Map<String, dynamic>> patchOrderSubResource(
-      String orderId, String path, Map<String, dynamic> body) async {
+  Future<List<Map<String, dynamic>>> getStorefrontRevisions() async {
+    final response =
+        await apiClient.get('/api/admin/storefront', useCache: false);
+    if (response is Map && response['data'] is List) {
+      return (response['data'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    throw ApiException('Invalid storefront revisions response.');
+  }
+
+  Future<Map<String, dynamic>> getStorefrontRevision(String id) async {
+    final response = await apiClient.get(
+        '/api/admin/storefront/${Uri.encodeComponent(id)}',
+        useCache: false);
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid storefront revision response.');
+  }
+
+  Future<Map<String, dynamic>> createStorefrontDraft(
+      Map<String, dynamic> body) async {
+    final response = await apiClient.post('/api/admin/storefront', body: body);
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid storefront draft response.');
+  }
+
+  Future<Map<String, dynamic>> seedSupportPolicyDefaults() async {
+    final response =
+        await apiClient.post('/api/admin/storefront/seed-defaults', body: {});
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid seed defaults response.');
+  }
+
+  Future<Map<String, dynamic>> updateStorefrontDraft(
+      String id, Map<String, dynamic> body) async {
     final response = await apiClient
-        .patch('/api/orders/${Uri.encodeComponent(orderId)}/$path', body: body);
-    if (response is Map) return Map<String, dynamic>.from(response);
-    throw ApiException('Invalid order update response.');
+        .patch('/api/admin/storefront/${Uri.encodeComponent(id)}', body: body);
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid storefront draft update response.');
+  }
+
+  Future<Map<String, dynamic>> publishStorefrontRevision(
+      String id, int version) async {
+    final response = await apiClient.post(
+        '/api/admin/storefront/${Uri.encodeComponent(id)}/publish',
+        body: {'version': version});
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid storefront publish response.');
+  }
+
+  Future<Map<String, dynamic>> unpublishStorefrontRevision(
+      String id, int version) async {
+    final response = await apiClient.post(
+        '/api/admin/storefront/${Uri.encodeComponent(id)}/unpublish',
+        body: {'version': version});
+    if (response is Map && response['data'] is Map) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException('Invalid storefront unpublish response.');
   }
 }
