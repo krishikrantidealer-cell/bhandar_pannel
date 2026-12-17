@@ -302,8 +302,11 @@ void main() {
     expect(isValidAdminPassword('abc'), isFalse);
     expect(isValidAdminPassword('abcdefgh'), isFalse);
     expect(isValidAdminPassword('12345678'), isFalse);
+    expect(isValidAdminPassword('mapletree'), isTrue);
     expect(isValidAdminPassword('ABCD1234'), isTrue);
-    expect(isValidAdminPassword('1234'), isTrue);
+    expect(isValidAdminPassword('1234'), isFalse);
+    expect(isValidAdminPassword('a long passphrase'), isTrue);
+    expect(isValidAdminPassword('é' * 37), isFalse);
   });
 
   test('Admin login rejects a response without a server-issued token',

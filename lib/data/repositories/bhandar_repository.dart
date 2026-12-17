@@ -13,11 +13,6 @@ class BhandarRepository {
 
   BhandarRepository({required this.apiService});
 
-  Future<Map<String, dynamic>> getHomeLayout() => apiService.getHomeLayout();
-
-  Future<Map<String, dynamic>> saveHomeLayout(Map<String, dynamic> layout) =>
-      apiService.saveHomeLayout(layout);
-
   Future<
       ({
         List<Map<String, dynamic>> rows,

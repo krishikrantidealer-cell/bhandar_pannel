@@ -110,6 +110,8 @@ class CollectionModel {
   final String headingType; // 'strip_banner' | 'text' | 'both'
   final bool isActive;
   final bool showInCollections;
+  final bool showOnHome;
+  final int homeOrder;
   final int priority;
   final List<SubCollectionModel> subCollections;
   final int productsCount;
@@ -127,6 +129,8 @@ class CollectionModel {
     this.headingType = 'both',
     this.isActive = true,
     this.showInCollections = true,
+    this.showOnHome = false,
+    this.homeOrder = 0,
     this.priority = 0,
     this.subCollections = const [],
     this.productsCount = 0,
@@ -190,6 +194,8 @@ class CollectionModel {
       headingType: hType,
       isActive: json['isActive'] == true || json['isActive'] == null || json['is_active'] == true,
       showInCollections: json['showInCollections'] != false,
+      showOnHome: json['showOnHome'] == true,
+      homeOrder: int.tryParse(json['homeOrder']?.toString() ?? '0') ?? 0,
       priority: int.tryParse(json['priority']?.toString() ?? '0') ?? 0,
       subCollections: subs,
       productsCount: int.tryParse((json['productsCount'] ?? 0).toString()) ?? 0,
@@ -210,6 +216,8 @@ class CollectionModel {
       'headingType': headingType,
       'isActive': isActive,
       'showInCollections': showInCollections,
+      'showOnHome': showOnHome,
+      'homeOrder': homeOrder,
       'priority': priority,
       'subCollections': subCollections.map((s) => s.toJson()).toList(),
     };
@@ -226,6 +234,8 @@ class CollectionModel {
     String? headingType,
     bool? isActive,
     bool? showInCollections,
+    bool? showOnHome,
+    int? homeOrder,
     int? priority,
     List<SubCollectionModel>? subCollections,
     DateTime? createdAt,
@@ -243,6 +253,8 @@ class CollectionModel {
       headingType: headingType ?? this.headingType,
       isActive: isActive ?? this.isActive,
       showInCollections: showInCollections ?? this.showInCollections,
+      showOnHome: showOnHome ?? this.showOnHome,
+      homeOrder: homeOrder ?? this.homeOrder,
       priority: priority ?? this.priority,
       subCollections: subCollections ?? this.subCollections,
       createdAt: createdAt ?? this.createdAt,

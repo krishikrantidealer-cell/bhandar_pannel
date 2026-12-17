@@ -1,4 +1,3 @@
-import 'home_sections_view.dart';
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -30,7 +29,7 @@ class ProductsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeIndex = initialTabIndex.clamp(0, 4);
+    final activeIndex = initialTabIndex.clamp(0, 3);
     final sem = AppSemanticColors.of(context);
     final primary = Theme.of(context).colorScheme.primary;
 
@@ -39,7 +38,6 @@ class ProductsView extends StatelessWidget {
       (1, Icons.category_outlined, 'Categories'),
       (2, Icons.collections_bookmark_outlined, 'Collections'),
       (3, Icons.view_carousel_outlined, 'Banners'),
-      (4, Icons.view_agenda_outlined, 'Home Sections'),
     ];
 
     return Scaffold(
@@ -140,7 +138,6 @@ class ProductsView extends StatelessWidget {
               1 => const CategoriesView(isEmbedded: true),
               2 => const CollectionsView(isEmbedded: true),
               3 => const BannersView(isEmbedded: true),
-              4 => const HomeSectionsView(),
               _ => const _ProductCatalogTab(),
             },
           ),

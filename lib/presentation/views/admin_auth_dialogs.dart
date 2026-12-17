@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/network/api_client.dart';
@@ -5,15 +7,16 @@ import '../../data/repositories/bhandar_repository.dart';
 import '../../logic/auth/auth_bloc.dart';
 import '../../logic/auth/auth_event.dart';
 
+const _commonAdminPasswords = {
+  'password', 'password1', 'password123', '12345678', '123456789',
+  'abcdefgh', 'qwerty123', 'admin123',
+};
+
 bool isValidAdminPassword(String value) {
-  final length = value.runes.length;
-  if (length < 4 || length > 8) return false;
-  if (length == 8 &&
-      (RegExp(r'^\p{L}+$', unicode: true).hasMatch(value) ||
-          RegExp(r'^\p{Nd}+$', unicode: true).hasMatch(value))) {
-    return false;
-  }
-  return true;
+  return value.trim().isNotEmpty &&
+      value.runes.length >= 8 &&
+      utf8.encode(value).length <= 72 &&
+      !_commonAdminPasswords.contains(value.toLowerCase());
 }
 
 void showForgotAdminPasswordDialog(BuildContext context,
@@ -158,7 +161,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   Future<void> _submit() async {
     if (!isValidAdminPassword(_password.text)) {
       setState(() => _error =
-          'Password must be 4–8 characters. An 8-character password cannot be all letters or all digits.');
+          'Use 8 or more characters (maximum 72 UTF-8 bytes) and avoid common passwords.');
       return;
     }
     if (_password.text != _confirm.text) {

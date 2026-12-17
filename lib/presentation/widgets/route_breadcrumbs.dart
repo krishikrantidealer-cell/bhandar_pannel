@@ -30,7 +30,6 @@ class RouteBreadcrumbs extends StatelessWidget {
         '1' || 'categories' => 'Categories',
         '2' || 'collections' => 'Collections',
         '3' || 'banners' => 'Banners',
-        '4' || 'home-sections' => 'Home Sections',
         _ => null,
       };
       if (tabLabel == null) {

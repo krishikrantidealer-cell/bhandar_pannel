@@ -162,8 +162,8 @@ class AppRouter {
                   'categories' => 1,
                   'collections' => 2,
                   'banners' => 3,
-                  'home-sections' => 4,
-                  _ => (int.tryParse(tabStr ?? '') ?? 0).clamp(0, 4),
+                  'home-sections' => 2,
+                  _ => (int.tryParse(tabStr ?? '') ?? 0).clamp(0, 3),
                 };
                 return NoTransitionPage(
                   child: ProductsView(

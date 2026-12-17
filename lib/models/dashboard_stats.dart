@@ -149,9 +149,6 @@ class DashboardStats {
   final int allTimeProcessingOrders;
   final double allTimeTotalRevenue;
   final int lowStockVariantCount;
-  final int activeCoupons;
-  final int scheduledCoupons;
-  final int expiredCoupons;
   final int openOfflineCaseCount;
   final int pendingManualRefundCount;
   final int shipmentIssueCount;
@@ -195,9 +192,6 @@ class DashboardStats {
       this.allTimeProcessingOrders = 0,
       this.allTimeTotalRevenue = 0,
       this.lowStockVariantCount = 0,
-      this.activeCoupons = 0,
-      this.scheduledCoupons = 0,
-      this.expiredCoupons = 0,
       this.openOfflineCaseCount = 0,
       this.pendingManualRefundCount = 0,
       this.shipmentIssueCount = 0,
@@ -253,9 +247,6 @@ class DashboardStats {
       allTimeProcessingOrders: _intValue(json['allTimeProcessingOrders']),
       allTimeTotalRevenue: _doubleValue(json['allTimeTotalRevenue']),
       lowStockVariantCount: _intValue(json['lowStockVariantCount']),
-      activeCoupons: _intValue(json['activeCoupons']),
-      scheduledCoupons: _intValue(json['scheduledCoupons']),
-      expiredCoupons: _intValue(json['expiredCoupons']),
       openOfflineCaseCount: _intValue(json['openOfflineCaseCount']),
       pendingManualRefundCount: _intValue(json['pendingManualRefundCount']),
       shipmentIssueCount: _intValue(json['shipmentIssueCount']),

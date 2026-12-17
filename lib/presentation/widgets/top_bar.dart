@@ -80,7 +80,6 @@ class _TopBarState extends State<TopBar> {
         '1' || 'categories' => 'Categories',
         '2' || 'collections' => 'Collections',
         '3' || 'banners' => 'Banners',
-        '4' || 'home-sections' => 'Homepage Sections',
         _ => 'Products',
       };
     } else if (currentPath == RoutePaths.productNew) {

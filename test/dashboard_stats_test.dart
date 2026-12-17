@@ -12,9 +12,6 @@ void main() {
         'totalOrders': 22,
         'totalNetOnlineRevenue': 8750.25,
         'lowStockVariantCount': 3,
-        'activeCoupons': 2,
-        'scheduledCoupons': 1,
-        'expiredCoupons': 3,
         'openOfflineCaseCount': 4,
         'pendingManualRefundCount': 2,
         'shipmentIssueCount': 1,
@@ -83,8 +80,6 @@ void main() {
       expect(stats.totalNetOnlineRevenue, 8750.25);
       expect(stats.inactiveProducts, 2);
       expect(stats.blockedCustomers, 1);
-      expect(stats.scheduledCoupons, 1);
-      expect(stats.expiredCoupons, 3);
       expect(stats.openOfflineCaseCount, 4);
       expect(stats.pendingManualRefundCount, 2);
       expect(stats.shipmentIssueCount, 1);

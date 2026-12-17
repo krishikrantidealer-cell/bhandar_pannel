@@ -31,7 +31,6 @@ Map<String, dynamic> fixture({int orders = 42}) => {
           'newCustomers': 18,
           'totalOrders': orders,
           'totalNetOnlineRevenue': 180110,
-          'activeCoupons': 5,
           'lowStockVariantCount': 7,
           'outOfStockVariantCount': 2,
           'attentionOrderCount': 6,

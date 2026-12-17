@@ -38,7 +38,7 @@ class _AdminPasswordResetViewState extends State<AdminPasswordResetView> {
     }
     if (!isValidAdminPassword(_password.text)) {
       setState(() => _error =
-          'Password must be 4–8 characters. An 8-character password cannot be all letters or all digits.');
+          'Use 8 or more characters (maximum 72 UTF-8 bytes) and avoid common passwords.');
       return;
     }
     if (_password.text != _confirm.text) {

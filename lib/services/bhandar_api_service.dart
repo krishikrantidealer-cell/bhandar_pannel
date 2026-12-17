@@ -13,18 +13,6 @@ class BhandarApiService {
 
   BhandarApiService({required this.apiClient});
 
-  Future<Map<String, dynamic>> getHomeLayout() async {
-    final response = await apiClient.get('/api/storefront/home-sections/admin');
-    return Map<String, dynamic>.from(response['data'] as Map);
-  }
-
-  Future<Map<String, dynamic>> saveHomeLayout(
-      Map<String, dynamic> layout) async {
-    final response = await apiClient.put('/api/storefront/home-sections/admin',
-        body: layout);
-    return Map<String, dynamic>.from(response['data'] as Map);
-  }
-
   void setAuthToken(String? token) {
     apiClient.authToken = token;
   }

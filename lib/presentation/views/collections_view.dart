@@ -690,6 +690,8 @@ class _CollectionsViewState extends State<CollectionsView>
 
     bool isActive = existingCollection?.isActive ?? true;
     bool showInCollections = existingCollection?.showInCollections ?? true;
+    bool showOnHome = existingCollection?.showOnHome ?? false;
+    String homeOrderText = (existingCollection?.homeOrder ?? 0).toString();
     String headingType = existingCollection?.headingType ?? 'both';
     final bloc = context.read<CollectionBloc>();
     bool saving = false;
@@ -1335,6 +1337,19 @@ class _CollectionsViewState extends State<CollectionsView>
                         setModalState(() => showInCollections = val);
                       },
                     ),
+                    SwitchListTile(
+                      title: const Text('Show on Homepage'),
+                      value: showOnHome,
+                      contentPadding: EdgeInsets.zero,
+                      onChanged: (value) => setModalState(() => showOnHome = value),
+                    ),
+                    if (showOnHome)
+                      TextFormField(
+                        initialValue: homeOrderText,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Homepage order'),
+                        onChanged: (value) => homeOrderText = value,
+                      ),
                     if (saveError != null)
                       Text(saveError!,
                           style: TextStyle(
@@ -1358,6 +1373,11 @@ class _CollectionsViewState extends State<CollectionsView>
 
                         final priority =
                             int.tryParse(priorityController.text.trim());
+                        final homeOrder = int.tryParse(homeOrderText.trim());
+                        if (showOnHome && (homeOrder == null || homeOrder < 0)) {
+                          setModalState(() => saveError = 'Homepage order must be a non-negative whole number.');
+                          return;
+                        }
                         if (priority == null || priority < 0) {
                           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                               content: Text(
@@ -1377,6 +1397,8 @@ class _CollectionsViewState extends State<CollectionsView>
                           priority: priority,
                           isActive: isActive,
                           showInCollections: showInCollections,
+                          showOnHome: showOnHome,
+                          homeOrder: homeOrder == null || homeOrder < 0 ? 0 : homeOrder,
                           version: existingCollection?.version,
                           subCollections: editableSubs,
                         );

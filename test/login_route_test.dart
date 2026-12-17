@@ -56,7 +56,6 @@ void main() {
                   'newCustomers': 1,
                   'totalOrders': 1,
                   'totalNetOnlineRevenue': 100,
-                  'activeCoupons': 1,
                   'lowStockVariantCount': 0,
                   'outOfStockVariantCount': 0,
                   'attentionOrderCount': 0,
